@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Bell, CheckCheck } from "lucide-react";
 import { useNotifications } from "@/store/notifications/notifications.store";
 import {
@@ -11,7 +12,10 @@ import { Button } from "@/components/ui/button";
 import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
 
+const INITIAL_VISIBLE_COUNT = 3;
+
 export const NotificationBell = () => {
+  const [showAll, setShowAll] = useState(false);
   // Consumir el estado de notificaciones a nivel de sesión (sin instanciar ni desconectar WebSockets aquí)
   const notifications = useNotifications((state) => state.notifications);
   const unreadCount = useNotifications((state) => state.unreadCount);
@@ -21,8 +25,17 @@ export const NotificationBell = () => {
   const error = useNotifications((state) => state.error);
   const fetchNotifications = useNotifications((state) => state.fetchNotifications);
 
+  const hasMoreNotifications = notifications.length > INITIAL_VISIBLE_COUNT;
+  const visibleNotifications = showAll
+    ? notifications
+    : notifications.slice(0, INITIAL_VISIBLE_COUNT);
+
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (!open) setShowAll(false);
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" aria-label={`Notificaciones, ${unreadCount} sin leer`} className="relative hover:bg-senses-secondary/10">
           <Bell className="h-5 w-5 text-senses-primary" />
@@ -68,7 +81,7 @@ export const NotificationBell = () => {
               No tienes notificaciones
             </div>
           ) : (
-            notifications.map((notif) => (
+            visibleNotifications.map((notif) => (
               <DropdownMenuItem
                 key={notif.id}
                 onSelect={(e) => {
@@ -99,6 +112,21 @@ export const NotificationBell = () => {
             ))
           )}
         </div>
+        {hasMoreNotifications && !isLoading && !error && (
+          <div className="border-t border-senses-secondary/20 bg-senses-primary/5 px-3 py-2 text-center">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowAll((prev) => !prev)}
+              className="w-full h-8 text-xs font-semibold text-senses-secondary hover:text-senses-primary hover:bg-senses-secondary/10 cursor-pointer"
+            >
+              {showAll
+                ? "Ver menos"
+                : `Ver todas (${notifications.length})`}
+            </Button>
+          </div>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
