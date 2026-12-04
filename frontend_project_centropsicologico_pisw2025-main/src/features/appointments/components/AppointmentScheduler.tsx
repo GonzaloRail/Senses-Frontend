@@ -48,17 +48,13 @@ import type { AppointmentEvent } from "@/shared/interfaces/apiResponses/getAllAp
 import type { AppointmentViewResponse } from "@/shared/interfaces/apiResponses/getAppointmentByIdResponse";
 import type { AppointmentStatus, AppointmentType, User } from "@/shared/interfaces/models";
 import {
-  allHourOptions,
-  createId,
   createLocalIso,
   formatHour,
   formatSlotRange,
   generateMonthWeeks,
   getDateKey,
-  getDatesBetween,
   getLongDateLabel,
   getMonthLabel,
-  getSlotKey,
   getWeekdayIndex,
   getWorkScheduleForWeekday,
   isSlotInsideWorkSchedule,
@@ -73,8 +69,6 @@ import {
 } from "../utils/appointmentScheduler";
 
 type SlotStatus = "available" | "appointment" | "canceled" | "blocked" | "selected" | "empty" | "unavailable";
-type CreationMode = "single" | "block";
-type BlockScheduleMode = "fixed" | "custom";
 type AgendaFilter = "all" | "today" | "week" | "upcoming";
 
 interface SlotState {
@@ -120,24 +114,6 @@ interface AppointmentFormState {
   officeName: string;
   reason: string;
   type: AppointmentType;
-  mode: CreationMode;
-  blockStartDate: string;
-  blockEndDate: string;
-  blockStartHour: number;
-  blockEndHour: number;
-}
-
-interface BlockRule {
-  id: string;
-  weekdays: number[];
-  startHour: number;
-  endHour: number;
-}
-
-interface BlockPreview {
-  creatableCount: number;
-  occupiedCount: number;
-  outOfScheduleCount: number;
 }
 
 interface CalendarSlotProps {
@@ -304,9 +280,6 @@ const CalendarSlot = ({ state, ariaLabel, canDrag = true, onClick }: CalendarSlo
 };
 
 function getEmptyForm(selectedSlot?: SelectedSlot): AppointmentFormState {
-  const dateKey = selectedSlot?.dateKey ?? getDateKey(new Date());
-  const startHour = selectedSlot?.startHour ?? 7;
-
   return {
     patientId: "",
     patientName: "",
@@ -315,11 +288,6 @@ function getEmptyForm(selectedSlot?: SelectedSlot): AppointmentFormState {
     officeName: selectedSlot?.officeName ?? "Pendiente",
     reason: "",
     type: "PARTICULAR",
-    mode: "single",
-    blockStartDate: dateKey,
-    blockEndDate: dateKey,
-    blockStartHour: startHour,
-    blockEndHour: startHour + 1,
   };
 }
 
@@ -350,32 +318,6 @@ function getAppointmentPatientName(appointment: SchedulerAppointment) {
 
 function getScheduleForSlot(schedules: NormalizedWorkSchedule[], slot: SelectedSlot) {
   return getWorkScheduleForWeekday(schedules, getWeekdayIndex(slot.date));
-}
-
-function rulesOverlap(firstRule: BlockRule, secondRule: BlockRule) {
-  const sharesWeekday = firstRule.weekdays.some((weekday) => secondRule.weekdays.includes(weekday));
-  if (!sharesWeekday) return false;
-
-  return firstRule.startHour < secondRule.endHour && secondRule.startHour < firstRule.endHour;
-}
-
-function getBlockRulesForPreview(
-  mode: BlockScheduleMode,
-  rules: BlockRule[],
-  weekdays: number[],
-  startHour: number,
-  endHour: number
-) {
-  if (mode === "custom") return rules;
-
-  return [
-    {
-      id: "fixed-preview-rule",
-      weekdays,
-      startHour,
-      endHour,
-    },
-  ];
 }
 
 function getWeekBounds(date: Date) {
@@ -423,14 +365,10 @@ export const AppointmentScheduler = ({
   const [pasteDialogOpen, setPasteDialogOpen] = useState(false);
   const [form, setForm] = useState<AppointmentFormState>(() => getEmptyForm());
   const [selectedPatientId, setSelectedPatientId] = useState("");
-  const [blockScheduleMode, setBlockScheduleMode] = useState<BlockScheduleMode>("fixed");
-  const [blockWeekdays, setBlockWeekdays] = useState<number[]>([]);
-  const [blockRules, setBlockRules] = useState<BlockRule[]>([]);
   const [feedback, setFeedback] = useState("");
   const [isAppointmentsPanelOpen, setIsAppointmentsPanelOpen] = useState(true);
   const [agendaFilter, setAgendaFilter] = useState<AgendaFilter>("all");
   const [appointmentToCancel, setAppointmentToCancel] = useState<SchedulerAppointment | null>(null);
-  const [creatingBlock, setCreatingBlock] = useState(false);
   const [expandedWeekKeys, setExpandedWeekKeys] = useState<string[]>([]);
 
   const sensors = useSensors(
@@ -512,55 +450,6 @@ export const AppointmentScheduler = ({
       const dateComparison = first.dateKey.localeCompare(second.dateKey);
       return dateComparison || first.startHour - second.startHour;
     });
-
-  const blockPreview = useMemo<BlockPreview>(() => {
-    if (form.mode !== "block") {
-      return { creatableCount: 0, occupiedCount: 0, outOfScheduleCount: 0 };
-    }
-
-    const dates = getDatesBetween(parseDateInput(form.blockStartDate), parseDateInput(form.blockEndDate));
-    const rules = getBlockRulesForPreview(
-      blockScheduleMode,
-      blockRules,
-      blockWeekdays,
-      form.blockStartHour,
-      form.blockEndHour
-    );
-    const occupiedSlots = new Set(
-      appointments.map((appointment) => getSlotKey(appointment.dateKey, appointment.startHour))
-    );
-    const preview: BlockPreview = { creatableCount: 0, occupiedCount: 0, outOfScheduleCount: 0 };
-
-    dates.forEach((date) => {
-      const weekdayIndex = getWeekdayIndex(date);
-      const dateKey = getDateKey(date);
-      const workSchedule = getWorkScheduleForWeekday(workSchedules, weekdayIndex);
-
-      rules.forEach((rule) => {
-        if (!rule.weekdays.includes(weekdayIndex)) return;
-
-        for (let hour = rule.startHour; hour < rule.endHour; hour += 1) {
-          const slot = { startHour: hour, endHour: hour + 1, label: formatSlotRange(hour, hour + 1) };
-          const slotKey = getSlotKey(dateKey, hour);
-
-          if (!isSlotInsideWorkSchedule(slot, workSchedule)) {
-            preview.outOfScheduleCount += 1;
-            continue;
-          }
-
-          if (occupiedSlots.has(slotKey)) {
-            preview.occupiedCount += 1;
-            continue;
-          }
-
-          preview.creatableCount += 1;
-          occupiedSlots.add(slotKey);
-        }
-      });
-    });
-
-    return preview;
-  }, [appointments, blockRules, blockScheduleMode, blockWeekdays, form, workSchedules]);
 
   const agendaToday = new Date();
   agendaToday.setHours(0, 0, 0, 0);
@@ -723,9 +612,6 @@ export const AppointmentScheduler = ({
 
     setSelectedPatientId("");
     setForm(getEmptyForm(nextSelectedSlot));
-    setBlockScheduleMode("fixed");
-    setBlockWeekdays([day.weekdayIndex]);
-    setBlockRules([]);
     setDialogOpen(true);
   };
 
@@ -862,9 +748,6 @@ export const AppointmentScheduler = ({
     setSelectedSlot(targetSlot);
     setSelectedPatientId("");
     setForm(getEmptyForm(targetSlot));
-    setBlockScheduleMode("fixed");
-    setBlockWeekdays([getWeekdayIndex(targetSlot.date)]);
-    setBlockRules([]);
     setFeedback("");
     setDialogOpen(true);
   };
@@ -881,52 +764,6 @@ export const AppointmentScheduler = ({
       patientName: `${patient.firstName} ${patient.lastName}`,
       patientDni: patient.dni,
     }));
-  };
-
-  const handleBlockWeekdayToggle = (weekdayIndex: number) => {
-    if (!getWorkScheduleForWeekday(workSchedules, weekdayIndex)) return;
-
-    setBlockWeekdays((currentWeekdays) => {
-      if (currentWeekdays.includes(weekdayIndex)) {
-        return currentWeekdays.filter((item) => item !== weekdayIndex);
-      }
-      return [...currentWeekdays, weekdayIndex].sort((first, second) => first - second);
-    });
-  };
-
-  const handleAddBlockRule = () => {
-    if (blockWeekdays.length === 0) {
-      setFeedback("Selecciona al menos un día para agregar el bloque.");
-      return;
-    }
-
-    if (form.blockEndHour <= form.blockStartHour) {
-      setFeedback("La hora de fin debe ser posterior a la hora de inicio.");
-      return;
-    }
-
-    const nextRule: BlockRule = {
-      id: createId(),
-      weekdays: blockWeekdays,
-      startHour: form.blockStartHour,
-      endHour: form.blockEndHour,
-    };
-
-    if (blockRules.some((rule) => rulesOverlap(rule, nextRule))) {
-      setFeedback("Esta regla se cruza con otra regla ya agregada.");
-      return;
-    }
-
-    setBlockRules((currentRules) => [
-      ...currentRules,
-      nextRule,
-    ]);
-    setBlockWeekdays([]);
-    setFeedback("");
-  };
-
-  const handleRemoveBlockRule = (ruleId: string) => {
-    setBlockRules((currentRules) => currentRules.filter((rule) => rule.id !== ruleId));
   };
 
   const handleCreateSingleAppointment = async () => {
@@ -961,120 +798,6 @@ export const AppointmentScheduler = ({
     }
   };
 
-  const handleCreateBlockAppointments = async () => {
-    const startDate = parseDateInput(form.blockStartDate);
-    const endDate = parseDateInput(form.blockEndDate);
-    const dates = getDatesBetween(startDate, endDate);
-
-    if (dates.length === 0) {
-      setFeedback("El rango de fechas no es válido.");
-      return;
-    }
-
-    if (blockScheduleMode === "custom" && blockRules.length === 0) {
-      setFeedback("Agrega al menos una regla con días y horario antes de agendar.");
-      return;
-    }
-
-    const rules =
-      blockScheduleMode === "custom"
-        ? blockRules
-        : [
-            {
-              id: "fixed-rule",
-              weekdays: blockWeekdays,
-              startHour: form.blockStartHour,
-              endHour: form.blockEndHour,
-            },
-          ];
-
-    if (rules.some((rule) => rule.weekdays.length === 0)) {
-      setFeedback("Selecciona al menos un día para el bloque.");
-      return;
-    }
-
-    if (rules.some((rule) => rule.endHour <= rule.startHour)) {
-      setFeedback("Todos los bloques deben tener una hora de fin válida.");
-      return;
-    }
-
-    const occupiedSlots = new Set(
-      appointments.map((appointment) => getSlotKey(appointment.dateKey, appointment.startHour))
-    );
-    const appointmentsToCreate: Array<{ dateKey: string; startHour: number; endHour: number; officeId: string }> = [];
-
-    dates.forEach((date) => {
-      const weekdayIndex = getWeekdayIndex(date);
-      const dateKey = getDateKey(date);
-      const workSchedule = getWorkScheduleForWeekday(workSchedules, weekdayIndex);
-
-      if (!workSchedule) return;
-
-      rules.forEach((rule) => {
-        if (!rule.weekdays.includes(weekdayIndex)) return;
-
-        for (let hour = rule.startHour; hour < rule.endHour; hour += 1) {
-          const slot = { startHour: hour, endHour: hour + 1, label: formatSlotRange(hour, hour + 1) };
-          const slotKey = getSlotKey(dateKey, hour);
-          if (!isSlotInsideWorkSchedule(slot, workSchedule) || occupiedSlots.has(slotKey)) {
-            continue;
-          }
-
-          appointmentsToCreate.push({
-            dateKey,
-            startHour: hour,
-            endHour: hour + 1,
-            officeId: workSchedule.officeId,
-          });
-          occupiedSlots.add(slotKey);
-        }
-      });
-    });
-
-    if (appointmentsToCreate.length === 0) {
-      setFeedback("No se encontraron horarios libres para crear el bloque.");
-      return;
-    }
-
-    setCreatingBlock(true);
-    let createdCount = 0;
-    let failedCount = 0;
-
-    for (const appointment of appointmentsToCreate) {
-      try {
-        await createAppointment({
-          patientId: form.patientId,
-          dateKey: appointment.dateKey,
-          startHour: appointment.startHour,
-          endHour: appointment.endHour,
-          officeId: appointment.officeId,
-          reason: form.reason.trim(),
-          type: form.type,
-        });
-        createdCount += 1;
-      } catch {
-        failedCount += 1;
-      }
-    }
-
-    setCreatingBlock(false);
-    await refetchAppointments();
-
-    if (createdCount === 0) {
-      setFeedback("No se pudo crear ninguna cita del bloque.");
-      return;
-    }
-
-    showAlert(
-      failedCount > 0
-        ? `${createdCount} citas creadas. ${failedCount} no se crearon por conflicto.`
-        : `${createdCount} citas creadas correctamente`,
-      failedCount > 0 ? "warning" : "success"
-    );
-    setDialogOpen(false);
-    setSelectedSlot(null);
-  };
-
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
@@ -1093,12 +816,7 @@ export const AppointmentScheduler = ({
       return;
     }
 
-    if (form.mode === "single") {
-      void handleCreateSingleAppointment();
-      return;
-    }
-
-    void handleCreateBlockAppointments();
+    void handleCreateSingleAppointment();
   };
 
   const handleCancelAppointment = async (appointmentId: string) => {
@@ -1599,31 +1317,6 @@ export const AppointmentScheduler = ({
           </DialogHeader>
 
           <form className="space-y-5" onSubmit={handleSubmit}>
-            <div className="grid grid-cols-2 rounded-lg border border-slate-200 bg-slate-50 p-1 text-sm">
-              <button
-                className={`rounded-md px-3 py-2 font-medium transition ${
-                  form.mode === "single"
-                    ? "bg-senses-primary text-white shadow-sm"
-                    : "text-senses-primary hover:bg-senses-primary/10"
-                }`}
-                onClick={() => updateFormField("mode", "single")}
-                type="button"
-              >
-                Cita única
-              </button>
-              <button
-                className={`rounded-md px-3 py-2 font-medium transition ${
-                  form.mode === "block"
-                    ? "bg-senses-primary text-white shadow-sm"
-                    : "text-senses-primary hover:bg-senses-primary/10"
-                }`}
-                onClick={() => updateFormField("mode", "block")}
-                type="button"
-              >
-                Bloque de horarios
-              </button>
-            </div>
-
             <div className="grid gap-4 md:grid-cols-2">
               <div className="md:col-span-2">
                 <PatientSearchSelect
@@ -1670,7 +1363,7 @@ export const AppointmentScheduler = ({
                 <Input
                   id="scheduler-office-name"
                   readOnly
-                  value={form.mode === "block" ? "Según horario laboral" : form.officeName}
+                  value={form.officeName}
                 />
                 <p className="mt-1 text-xs text-slate-500">
                   Se asigna automáticamente según el horario del psicólogo.
@@ -1718,205 +1411,6 @@ export const AppointmentScheduler = ({
               </div>
             </div>
 
-            {form.mode === "block" && (
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-                <div className="mb-4">
-                  <h3 className="font-semibold text-senses-primary">Configuración por bloques</h3>
-                  <p className="text-xs text-slate-500">
-                    Elige si todos los días usarán el mismo horario o si cada grupo de días tendrá su propia regla.
-                  </p>
-                </div>
-
-                <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <button
-                    className={`rounded-md border px-3 py-2 text-left text-sm transition ${
-                      blockScheduleMode === "fixed"
-                        ? "border-senses-primary bg-senses-primary text-white"
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-senses-primary/10 hover:text-senses-primary"
-                    }`}
-                    onClick={() => setBlockScheduleMode("fixed")}
-                    type="button"
-                  >
-                    <span className="block font-semibold">Mismo horario</span>
-                    <span className="mt-1 block text-xs opacity-80">Un horario para todos los días seleccionados.</span>
-                  </button>
-                  <button
-                    className={`rounded-md border px-3 py-2 text-left text-sm transition ${
-                      blockScheduleMode === "custom"
-                        ? "border-senses-primary bg-senses-primary text-white"
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-senses-primary/10 hover:text-senses-primary"
-                    }`}
-                    onClick={() => setBlockScheduleMode("custom")}
-                    type="button"
-                  >
-                    <span className="block font-semibold">Horarios distintos</span>
-                    <span className="mt-1 block text-xs opacity-80">Agrega reglas como lunes 11-12 y viernes 2-3.</span>
-                  </button>
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div>
-                    <Label className="mb-1" htmlFor="scheduler-block-start-date">
-                      Desde
-                    </Label>
-                    <Input
-                      id="scheduler-block-start-date"
-                      onChange={(event) => updateFormField("blockStartDate", event.target.value)}
-                      type="date"
-                      value={form.blockStartDate}
-                    />
-                  </div>
-                  <div>
-                    <Label className="mb-1" htmlFor="scheduler-block-end-date">
-                      Hasta
-                    </Label>
-                    <Input
-                      id="scheduler-block-end-date"
-                      onChange={(event) => updateFormField("blockEndDate", event.target.value)}
-                      type="date"
-                      value={form.blockEndDate}
-                    />
-                  </div>
-
-                  <div className="md:col-span-2">
-                    <span className="mb-2 block text-sm font-medium text-slate-700">
-                      {blockScheduleMode === "custom" ? "Días de esta regla" : "Días"}
-                    </span>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      {weekDayNames.map((dayName, index) => {
-                        const selected = blockWeekdays.includes(index);
-                        const workSchedule = getWorkScheduleForWeekday(workSchedules, index);
-                        return (
-                          <button
-                            className={`rounded-md border px-3 py-2 text-xs font-medium transition ${
-                              selected
-                                ? "border-senses-primary bg-senses-primary text-white"
-                                : workSchedule
-                                  ? "border-slate-200 bg-white text-slate-600 hover:bg-senses-primary/10 hover:text-senses-primary"
-                                  : "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
-                            }`}
-                            disabled={!workSchedule}
-                            key={dayName}
-                            onClick={() => handleBlockWeekdayToggle(index)}
-                            type="button"
-                          >
-                            <span className="block">{dayName}</span>
-                            <span className="mt-1 block text-[0.6rem] font-normal">
-                              {workSchedule
-                                ? `${workSchedule.officeName} · ${formatSlotRange(
-                                    workSchedule.startHour,
-                                    workSchedule.endHour
-                                  )}`
-                                : "Sin atención"}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div>
-                    <Label className="mb-1" htmlFor="scheduler-block-start-hour">
-                      {blockScheduleMode === "custom" ? "Hora inicio de esta regla" : "Hora inicio"}
-                    </Label>
-                    <select
-                      className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none transition focus:border-senses-secondary focus:ring-2 focus:ring-senses-secondary/30"
-                      id="scheduler-block-start-hour"
-                      onChange={(event) => {
-                        const nextStartHour = Number(event.target.value);
-                        setForm((currentForm) => ({
-                          ...currentForm,
-                          blockStartHour: nextStartHour,
-                          blockEndHour: Math.max(currentForm.blockEndHour, nextStartHour + 1),
-                        }));
-                      }}
-                      value={form.blockStartHour}
-                    >
-                      {allHourOptions.slice(0, -1).map((hour) => (
-                        <option key={hour} value={hour}>
-                          {formatHour(hour)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <Label className="mb-1" htmlFor="scheduler-block-end-hour">
-                      {blockScheduleMode === "custom" ? "Hora fin de esta regla" : "Hora fin"}
-                    </Label>
-                    <select
-                      className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none transition focus:border-senses-secondary focus:ring-2 focus:ring-senses-secondary/30"
-                      id="scheduler-block-end-hour"
-                      onChange={(event) => updateFormField("blockEndHour", Number(event.target.value))}
-                      value={form.blockEndHour}
-                    >
-                      {allHourOptions
-                        .filter((hour) => hour > form.blockStartHour)
-                        .map((hour) => (
-                          <option key={hour} value={hour}>
-                            {formatHour(hour)}
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-                </div>
-
-                {blockScheduleMode === "custom" && (
-                  <div className="mt-4 flex justify-end">
-                    <Button
-                      className="border-senses-primary text-senses-primary hover:bg-senses-primary/10"
-                      onClick={handleAddBlockRule}
-                      type="button"
-                      variant="outline"
-                    >
-                      Agregar regla
-                    </Button>
-                  </div>
-                )}
-
-                {blockScheduleMode === "custom" && blockRules.length > 0 && (
-                  <div className="mt-4 space-y-2">
-                    <p className="text-sm font-medium text-slate-700">Reglas agregadas</p>
-                    {blockRules.map((rule) => (
-                      <div
-                        className="flex items-center justify-between gap-3 rounded-md border border-slate-200 bg-white p-2 text-sm"
-                        key={rule.id}
-                      >
-                        <span className="text-slate-700">
-                          {rule.weekdays.map((weekday) => weekDayNames[weekday]).join(", ")} ·{" "}
-                          {formatSlotRange(rule.startHour, rule.endHour)}
-                        </span>
-                        <Button
-                          aria-label="Eliminar bloque"
-                          className="h-7 w-7 border-senses-danger/30 bg-white p-0 text-senses-danger hover:bg-senses-danger/10 hover:text-senses-danger"
-                          onClick={() => handleRemoveBlockRule(rule.id)}
-                          type="button"
-                          variant="outline"
-                        >
-                          <FaTrashAlt className="h-3 w-3" />
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                <div className="mt-4 rounded-md border border-senses-secondary/30 bg-white p-3 text-sm">
-                  <p className="font-semibold text-senses-primary">Resumen del bloque</p>
-                  <div className="mt-2 grid gap-2 text-xs text-slate-600 sm:grid-cols-3">
-                    <span className="rounded-full bg-senses-secondary/15 px-2 py-1 text-senses-primary">
-                      {blockPreview.creatableCount} citas por crear
-                    </span>
-                    <span className="rounded-full bg-slate-100 px-2 py-1">
-                      {blockPreview.occupiedCount} horarios ocupados
-                    </span>
-                    <span className="rounded-full bg-slate-100 px-2 py-1">
-                      {blockPreview.outOfScheduleCount} fuera de horario
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-
             {feedback && (
               <div className="rounded-md border border-senses-danger/30 bg-senses-danger/10 px-3 py-2 text-sm text-senses-danger">
                 {feedback}
@@ -1934,10 +1428,10 @@ export const AppointmentScheduler = ({
               </Button>
               <Button
                 className="bg-senses-success text-white hover:bg-senses-success/90"
-                disabled={createAppointmentMutation.isPending || creatingBlock}
+                disabled={createAppointmentMutation.isPending}
                 type="submit"
               >
-                {creatingBlock ? "Agendando..." : "Agendar"}
+                {createAppointmentMutation.isPending ? "Agendando..." : "Agendar"}
               </Button>
             </DialogFooter>
           </form>
