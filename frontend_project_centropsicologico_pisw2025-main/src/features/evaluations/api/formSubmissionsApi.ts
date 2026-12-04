@@ -26,3 +26,18 @@ export const getFormSubmissionByPatientTestIdApi = async (patientTestId: string)
   const response = await api.get(`/api/v1/form-submissions/patient-test/${patientTestId}`);
   return response.data;
 };
+
+export const uploadFormSubmissionImageApi = async (file: File): Promise<{ url: string; filePath: string }> => {
+  const formData = new FormData();
+  formData.append("image", file);
+  const { data } = await api.post<{ url: string; filePath: string }>(
+    "/api/v1/form-submissions/upload-image",
+    formData,
+    {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+    }
+  );
+  return data;
+};
