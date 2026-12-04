@@ -164,18 +164,29 @@ export const EvaluationBaseForm = ({
     );
   };
 
-  const addFieldToSection = (sectionId: string, type: "number" | "text" | "checkbox" | "select") => {
+  const addFieldToSection = (sectionId: string, type: "number" | "text" | "checkbox" | "select" | "date" | "image") => {
     const labels = {
       number: "Nueva Medida (Ej: Peso kg)",
       text: "Nueva Pregunta (Ej: Síntomas)",
       checkbox: "Opción Sí/No (Ej: ¿Es alérgico?)",
       select: "Nueva Opción Múltiple (Ej: Frecuencia de síntomas)",
+      date: "Nueva Fecha (Ej: Fecha de inicio de síntomas)",
+      image: "Nueva Imagen (Ej: Dibujo o evidencia gráfica)",
+    };
+
+    const typeMap: Record<typeof type, FormFieldPayload["type"]> = {
+      number: "NUMBER",
+      text: "TEXT",
+      checkbox: "CHECKBOX",
+      select: "SELECT",
+      date: "DATE",
+      image: "IMAGE",
     };
 
     const newField: FormFieldPayload = {
       id: `campo_${Date.now()}`,
       label: labels[type],
-      type: type === "number" ? "NUMBER" : type === "checkbox" ? "CHECKBOX" : type === "select" ? "SELECT" : "TEXT",
+      type: typeMap[type],
       required: false,
       order: 0,
       options: type === "select" ? ["Opción A", "Opción B"] : undefined,
@@ -198,19 +209,30 @@ export const EvaluationBaseForm = ({
   const addFieldToSubsection = (
     sectionId: string,
     subsectionId: string,
-    type: "number" | "text" | "checkbox" | "select"
+    type: "number" | "text" | "checkbox" | "select" | "date" | "image"
   ) => {
     const labels = {
       number: "Nueva Medida (Ej: Peso kg)",
       text: "Nueva Pregunta (Ej: Síntomas)",
       checkbox: "Opción Sí/No (Ej: ¿Es alérgico?)",
       select: "Nueva Opción Múltiple (Ej: Frecuencia de síntomas)",
+      date: "Nueva Fecha (Ej: Fecha de inicio de síntomas)",
+      image: "Nueva Imagen (Ej: Dibujo o evidencia gráfica)",
+    };
+
+    const typeMap: Record<typeof type, FormFieldPayload["type"]> = {
+      number: "NUMBER",
+      text: "TEXT",
+      checkbox: "CHECKBOX",
+      select: "SELECT",
+      date: "DATE",
+      image: "IMAGE",
     };
 
     const newField: FormFieldPayload = {
       id: `campo_${Date.now()}`,
       label: labels[type],
-      type: type === "number" ? "NUMBER" : type === "checkbox" ? "CHECKBOX" : type === "select" ? "SELECT" : "TEXT",
+      type: typeMap[type],
       required: false,
       order: 0,
       options: type === "select" ? ["Opción A", "Opción B"] : undefined,
@@ -547,10 +569,12 @@ export const EvaluationBaseForm = ({
                           <span className={`text-[9px] px-2.5 py-1 rounded font-bold uppercase tracking-wider shrink-0 ${
                             q.isClinicalHistory ? "bg-red-50 text-red-600 border border-red-200" :
                             q.type === "NUMBER" ? "bg-blue-50 text-blue-600" :
-                            q.type === "CHECKBOX" ? "bg-amber-50 text-amber-600" : 
-                            q.type === "SELECT" ? "bg-purple-50 text-purple-600" : "bg-slate-100 text-slate-500"
+                            q.type === "CHECKBOX" ? "bg-amber-50 text-amber-600" :
+                            q.type === "SELECT" ? "bg-purple-50 text-purple-600" :
+                            q.type === "DATE" ? "bg-emerald-50 text-emerald-600" :
+                            q.type === "IMAGE" ? "bg-rose-50 text-rose-600" : "bg-slate-100 text-slate-500"
                           }`}>
-                            {q.isClinicalHistory ? "Hist. Clínica" : q.type === "NUMBER" ? "Num" : q.type === "CHECKBOX" ? "Sí/No" : q.type === "SELECT" ? "Opc. Múltiple" : "Txt"}
+                            {q.isClinicalHistory ? "Hist. Clínica" : q.type === "NUMBER" ? "Num" : q.type === "CHECKBOX" ? "Sí/No" : q.type === "SELECT" ? "Opc. Múltiple" : q.type === "DATE" ? "Fecha" : q.type === "IMAGE" ? "Imagen" : "Txt"}
                           </span>
 
                           <div className="flex items-center gap-1 shrink-0">
@@ -683,6 +707,24 @@ export const EvaluationBaseForm = ({
                                     type="button"
                                     variant="outline"
                                     size="sm"
+                                    onClick={() => addFieldToSection(section.id || "", "date")}
+                                    className="h-7 text-[9px] font-bold px-2 cursor-pointer bg-white"
+                                  >
+                                    + Fecha
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => addFieldToSection(section.id || "", "image")}
+                                    className="h-7 text-[9px] font-bold px-2 cursor-pointer bg-white"
+                                  >
+                                    + Imagen
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
                                     onClick={() => addSubsection(section.id || "")}
                                     className="h-7 text-[9px] font-bold px-2 cursor-pointer bg-white text-senses-secondary border-senses-secondary/50 hover:bg-slate-50"
                                   >
@@ -757,6 +799,24 @@ export const EvaluationBaseForm = ({
                                         className="h-6 text-[8px] px-1.5 cursor-pointer bg-white"
                                       >
                                         + Opc. Múltiple
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => addFieldToSubsection(section.id || "", sub.id || "", "date")}
+                                        className="h-6 text-[8px] px-1.5 cursor-pointer bg-white"
+                                      >
+                                        + Fecha
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => addFieldToSubsection(section.id || "", sub.id || "", "image")}
+                                        className="h-6 text-[8px] px-1.5 cursor-pointer bg-white"
+                                      >
+                                        + Imagen
                                       </Button>
                                     </div>
 
@@ -1002,9 +1062,11 @@ export const EvaluationBaseForm = ({
                             q.isClinicalHistory ? "bg-red-50 text-red-600 border border-red-200" :
                             fieldType === "NUMBER" ? "bg-blue-50 text-blue-600" :
                             fieldType === "CHECKBOX" ? "bg-amber-50 text-amber-600" :
-                            fieldType === "SELECT" ? "bg-purple-50 text-purple-600" : "bg-slate-100 text-slate-500"
+                            fieldType === "SELECT" ? "bg-purple-50 text-purple-600" :
+                            fieldType === "DATE" ? "bg-emerald-50 text-emerald-600" :
+                            fieldType === "IMAGE" ? "bg-rose-50 text-rose-600" : "bg-slate-100 text-slate-500"
                           }`}>
-                            {q.isClinicalHistory ? "Hist. Clínica" : fieldType === "NUMBER" ? "Número" : fieldType === "CHECKBOX" ? "Sí/No" : fieldType === "SELECT" ? "Opc. Múltiple" : "Texto"}
+                            {q.isClinicalHistory ? "Hist. Clínica" : fieldType === "NUMBER" ? "Número" : fieldType === "CHECKBOX" ? "Sí/No" : fieldType === "SELECT" ? "Opc. Múltiple" : fieldType === "DATE" ? "Fecha" : fieldType === "IMAGE" ? "Imagen" : "Texto"}
                           </span>
                         </div>
 
