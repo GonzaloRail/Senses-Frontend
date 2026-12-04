@@ -1,3 +1,4 @@
+import { canEditClinicalApplication } from "../utils/clinicalEditing";
 import {
   Accordion,
   AccordionItem,
@@ -15,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import {
   createPatientTestDocumentApi,
   createPatientTestApi,
+  updatePatientTestApi,
 } from "@/features/my-appointments/api/myAppointmentsApi";
 import {
   useCreatePatientTest,
@@ -54,6 +56,7 @@ import { getEvaluationByIdApi } from "@/features/evaluations/api/evaluationsApi"
 import { PDFDownloadButton } from "./PDFDownloadButton";
 import {
   createFormSubmissionApi,
+  updateFormSubmissionApi,
 } from "@/features/evaluations/api/formSubmissionsApi";
 import { FormFillerModal } from "../../my-appointments/components/FormFillerModal";
 
@@ -62,7 +65,9 @@ import { FormFillerModal } from "../../my-appointments/components/FormFillerModa
 interface TestApplicationRowProps {
   patientTest: PatientTest;
   clinicalHistory: ClinicalHistory;
-  onViewForm: (patientTest: PatientTest) => void;
+  onViewForm: (patientTest: PatientTest, edit?: boolean) => void;
+  canEdit: boolean;
+  onReplaceFile: (patientTest: PatientTest, file: File) => Promise<void>;
   index: number;
   total: number;
   test: Test;
@@ -76,6 +81,8 @@ const TestApplicationRow = ({
   patientTest,
   clinicalHistory,
   onViewForm,
+  canEdit,
+  onReplaceFile,
   index,
   total,
   test,
@@ -84,7 +91,9 @@ const TestApplicationRow = ({
   onSelectToggle,
   isExportMode,
 }: TestApplicationRowProps) => {
-  const isForm = patientTest.submissionMode === "FORM";
+  const replacementInput = useRef<HTMLInputElement>(null);
+  const [replacing, setReplacing] = useState(false);
+  const isForm = patientTest.submissionMode === "FORM" || !!patientTest.formSubmission;
   const hasDocument = !!patientTest.document?.fileUrl;
 
   const displayDate = patientTest.appointment?.startDate
@@ -196,6 +205,23 @@ const TestApplicationRow = ({
       </div>
 
       <div style={{ flexShrink: 0, display: "flex", gap: "0.5rem" }}>
+        {canEdit && !isForm && !isExportMode && (
+          <>
+            <input ref={replacementInput} type="file" className="hidden" aria-label="Archivo actualizado de la prueba"
+              disabled={replacing} onChange={async (event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (!file || replacing) return;
+                setReplacing(true);
+                try { await onReplaceFile(patientTest, file); }
+                finally { setReplacing(false); }
+              }} />
+            <Button type="button" size="sm" variant="outline" disabled={replacing}
+              onClick={() => replacementInput.current?.click()}>
+              {replacing ? "Actualizando..." : "Actualizar archivo"}
+            </Button>
+          </>
+        )}
         {isForm && patientTest.formSubmission ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -209,6 +235,11 @@ const TestApplicationRow = ({
                 <Eye className="mr-2 h-4 w-4 text-slate-500" />
                 <span>Ver respuestas</span>
               </DropdownMenuItem>
+              {canEdit && !isExportMode && (
+                <DropdownMenuItem onSelect={() => onViewForm(patientTest, true)}>
+                  Editar respuestas
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               <div className="px-2 py-1.5" onClick={(e) => e.stopPropagation()}>
                 <PDFDownloadButton
@@ -260,7 +291,6 @@ const TestApplicationRow = ({
 const TestHistoryCard = ({
   test,
   clinicalHistory,
-  setIsDataLoading,
   appointmentId,
   testTemplateMap,
   evaluationId,
@@ -274,6 +304,7 @@ const TestHistoryCard = ({
 }) => {
   const { user, roleSelected } = useAuth();
   const { showAlert } = useAlert();
+  const [isWorking, setIsDataLoading] = useState(false);
   const { mutate: createPatientTest } = useCreatePatientTest();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -293,8 +324,11 @@ const TestHistoryCard = ({
     isReadOnly?: boolean;
     formTemplateId?: string;
     activeTestId?: string;
+    submissionId?: string;
   } | null>(null);
 
+  const canEdit = canEditClinicalApplication(roleSelected, user?.id,
+    clinicalHistory.patient?.psychologistId || clinicalHistory.patient?.psychologist?.id);
   const applicationsCount = test.patientTests.length;
   const isForm = test.formTemplate !== undefined && test.formTemplate !== null;
 
@@ -339,8 +373,11 @@ const TestHistoryCard = ({
     });
   };
 
-  const handleViewForm = async (patientTest: PatientTest) => {
-    let template = testTemplateMap?.get(patientTest.testId || test.id) || test.formTemplate;
+  const handleViewForm = async (patientTest: PatientTest, edit = false) => {
+    if (edit && !canEdit) return;
+    const applicationTestId = patientTest.testId || test.id;
+    let template = testTemplateMap?.get(applicationTestId) ||
+      (applicationTestId === test.id ? test.formTemplate : null);
     if (!template) {
       setIsDataLoading(true);
       try {
@@ -358,7 +395,9 @@ const TestHistoryCard = ({
         fieldsSchema: template.fieldsSchema,
         formTemplateName: template.name,
         responseData: patientTest.formSubmission?.responseData,
-        isReadOnly: true,
+        isReadOnly: !edit,
+        submissionId: edit ? patientTest.formSubmission?.id : undefined,
+        formTemplateId: template.id,
         activeTestId: patientTest.testId || test.id,
       });
       setIsFormFillerOpen(true);
@@ -418,7 +457,25 @@ const TestHistoryCard = ({
   };
 
   const handleSaveNewFormApplication = async (answers: Record<string, any>) => {
-    if (!activeFormData?.formTemplateId || activeFormData.isReadOnly) return;
+    if (!canEdit || !activeFormData?.formTemplateId || activeFormData.isReadOnly) return;
+    if (activeFormData.submissionId) {
+      setIsDataLoading(true);
+      try {
+        await updateFormSubmissionApi(activeFormData.submissionId, { responseData: answers });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["clinical-history-sorted"] }),
+          queryClient.invalidateQueries({ queryKey: ["clinical-history"] }),
+          queryClient.invalidateQueries({ queryKey: ["appointmentPatientTests"] }),
+        ]);
+        showAlert("Respuestas actualizadas correctamente", "success");
+        setIsFormFillerOpen(false);
+        setActiveFormData(null);
+      } catch (error) {
+        showAlert("No se pudieron guardar las respuestas. Tus cambios siguen en el formulario.", "error");
+        throw error;
+      } finally { setIsDataLoading(false); }
+      return;
+    }
     setIsDataLoading(true);
     try {
       const newPatientTest = await createPatientTestApi({
@@ -449,6 +506,25 @@ const TestHistoryCard = ({
       setIsDataLoading(false);
       setIsFormFillerOpen(false);
       setActiveFormData(null);
+    }
+  };
+
+  const handleReplaceFile = async (application: PatientTest, file: File) => {
+    if (!canEdit) return;
+    try {
+      const filePath = await uploadFileToCloudStorage(file, clinicalHistory.patient?.dni || "Unknown", test.name);
+      if (!filePath) throw new Error("No se pudo subir el archivo");
+      const document = await createPatientTestDocumentApi({ name: file.name,
+        type: "EVALUATION_TEST", filePath, userId: user!.id });
+      await updatePatientTestApi({ id: application.id, dataToUpdate: { documentId: document.id } });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["clinical-history-sorted"] }),
+        queryClient.invalidateQueries({ queryKey: ["clinical-history"] }),
+        queryClient.invalidateQueries({ queryKey: ["appointmentPatientTests"] }),
+      ]);
+      showAlert("Archivo actualizado correctamente", "success");
+    } catch {
+      showAlert("No se pudo actualizar el archivo. Intente nuevamente.", "error");
     }
   };
 
@@ -496,6 +572,7 @@ const TestHistoryCard = ({
 
   return (
     <div
+      aria-busy={isWorking}
       style={{
         border: "1px solid #e2e8f0",
         borderRadius: "0.625rem",
@@ -619,6 +696,7 @@ const TestHistoryCard = ({
                 <Button
                   size="sm"
                   variant="default"
+                  disabled={isWorking}
                   onClick={handleNewFormApplication}
                   style={{
                     fontSize: "0.75rem",
@@ -675,6 +753,8 @@ const TestHistoryCard = ({
               patientTest={patientTest}
               clinicalHistory={clinicalHistory}
               onViewForm={handleViewForm}
+              canEdit={canEdit}
+              onReplaceFile={handleReplaceFile}
               index={sortOrder === "desc" ? idx : applicationsCount - 1 - idx}
               total={applicationsCount}
               test={test}
@@ -701,51 +781,6 @@ const TestHistoryCard = ({
           patientDni={clinicalHistory.patient?.dni}
           onSave={handleSaveNewFormApplication}
         />
-      )}
-    </div>
-  );
-};
-
-// ─── Subcomponente: documentos generales (sección default) ───────────────────
-
-const DocumentLink = ({ name, url }: { name: string; url: string }) => (
-  <a
-    href={url}
-    target="_blank"
-    rel="noopener noreferrer"
-    className="flex items-center gap-2 p-3 rounded-md hover:bg-accent transition-colors"
-  >
-    <FileText className="w-4 h-4 text-muted-foreground" />
-    <span className="text-sm">{name}</span>
-  </a>
-);
-
-const DefaultSectionContent = ({ evaluation }: { evaluation: Evaluation }) => {
-  const testsWithDocuments = evaluation.tests.filter(
-    (test) => test.patientTests.length > 0
-  );
-
-  if (testsWithDocuments.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground p-4">
-        No hay documentos subidos para esta evaluación
-      </p>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-1">
-      {testsWithDocuments.map((test) =>
-        test.patientTests.map((patientTest) => {
-          if (!patientTest.document) return null;
-          return (
-            <DocumentLink
-              key={patientTest.id}
-              name={test.name}
-              url={patientTest.document.fileUrl!}
-            />
-          );
-        })
       )}
     </div>
   );
@@ -827,13 +862,11 @@ const CustomSectionContent = ({
 
 const EvaluationAccordion = ({
   evaluation,
-  isCustomSection,
   clinicalHistory,
   setIsDataLoading,
   appointmentId,
 }: {
   evaluation: Evaluation;
-  isCustomSection: boolean;
   clinicalHistory: ClinicalHistory;
   setIsDataLoading: (v: boolean) => void;
   appointmentId?: string;
@@ -851,16 +884,12 @@ const EvaluationAccordion = ({
         </div>
       </AccordionTrigger>
       <AccordionContent>
-        {isCustomSection ? (
-          <CustomSectionContent
-            evaluation={evaluation}
-            clinicalHistory={clinicalHistory}
-            setIsDataLoading={setIsDataLoading}
-            appointmentId={appointmentId}
-          />
-        ) : (
-          <DefaultSectionContent evaluation={evaluation} />
-        )}
+        <CustomSectionContent
+          evaluation={evaluation}
+          clinicalHistory={clinicalHistory}
+          setIsDataLoading={setIsDataLoading}
+          appointmentId={appointmentId}
+        />
       </AccordionContent>
     </AccordionItem>
   );
@@ -879,7 +908,6 @@ const SectionCard = ({
   setIsDataLoading: (v: boolean) => void;
   appointmentId?: string;
 }) => {
-  const isCustomSection = !section.isDefault;
 
   return (
     <Accordion type="multiple" className="w-full mb-4">
@@ -893,7 +921,6 @@ const SectionCard = ({
               <EvaluationAccordion
                 key={evaluation.id}
                 evaluation={evaluation}
-                isCustomSection={isCustomSection}
                 clinicalHistory={clinicalHistory}
                 setIsDataLoading={setIsDataLoading}
                 appointmentId={appointmentId}

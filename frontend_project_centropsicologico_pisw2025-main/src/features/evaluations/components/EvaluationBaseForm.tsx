@@ -1,3 +1,4 @@
+import { prepareFormSections } from "../utils/formFieldOrder";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,6 +28,7 @@ interface EvaluationBaseFormProps {
 
 // PROTOTIPO HÍBRIDO: Interfaz para preguntas dinámicas con soporte para opción múltiple
 import type { FormSectionPayload, FormFieldPayload } from "../api/formTemplatesApi";
+import { normalizeEvaluationName } from "../utils/evaluationNames";
 
 const ensureHierarchicalSchema = (schema: any[]): FormSectionPayload[] => {
   if (!schema || schema.length === 0) return [];
@@ -340,6 +342,12 @@ export const EvaluationBaseForm = ({
       return;
     }
 
+    if ((getValues("psychologicalTests") || []).some((test, index) =>
+      index !== editingTestIndex && normalizeEvaluationName(test.name) === normalizeEvaluationName(inlineTestName))) {
+      showAlert("Ya existe una prueba con este nombre en la evaluación", "error");
+      return;
+    }
+
     // Normalizar las propiedades "order" en todo el árbol antes de guardar
     const orderedSections = sections.map((sec, secIdx) => {
       const orderedFields = sec.fields
@@ -360,12 +368,12 @@ export const EvaluationBaseForm = ({
       };
     });
 
+    const originalTest = editingTestIndex !== null ? getValues("psychologicalTests")[editingTestIndex] : null;
+
     // Si estábamos editando, eliminamos temporalmente el test original de la lista
     if (editingTestIndex !== null && onRemoveTest) {
       onRemoveTest(editingTestIndex);
     }
-
-    const originalTest = editingTestIndex !== null ? getValues("psychologicalTests")[editingTestIndex] : null;
 
     const newTest = {
       name: inlineTestName,
@@ -443,6 +451,9 @@ export const EvaluationBaseForm = ({
           </div>
 
           <div className="flex flex-col w-full items-center px-2 gap-3">
+            {errors.psychologicalTests && (
+              <p role="alert" className="text-sm text-red-600">Revise los nombres de las pruebas: no pueden quedar vacíos ni repetirse dentro de la evaluación.</p>
+            )}
             {/* Botones de creación: Visibles solo si no estamos diseñando inline */}
             {!isViewMode && onOpenTestModal && !isDesigningForm && (
               <>
@@ -940,55 +951,7 @@ export const EvaluationBaseForm = ({
             ) : (
               <div className="space-y-4">
                 {(() => {
-                  const rawNormalized = ensureHierarchicalSchema(previewFormQuestions || []);
-                  let normalized = rawNormalized;
-                  if (rawNormalized.length > 0) {
-                    const firstSection = rawNormalized[0];
-                    const hasClinicalHistory = (firstSection.fields || []).some(
-                      (f) => f.isClinicalHistory || f.id === "clinical_history_dni"
-                    );
-                    if (!hasClinicalHistory) {
-                      const clinicalHistoryField: FormFieldPayload = {
-                        id: "clinical_history_dni",
-                        label: "Historia Clínica (DNI)",
-                        type: "TEXT",
-                        required: true,
-                        order: -1, // Se renderiza al inicio
-                        placeholder: "Ingrese el DNI/Historia Clínica...",
-                        helpText: "Este campo se autocompleta con el DNI del paciente, pero puede modificarlo si lo requiere.",
-                        isClinicalHistory: true,
-                      };
-                      normalized = [
-                        {
-                          ...firstSection,
-                          fields: [clinicalHistoryField, ...(firstSection.fields || [])],
-                        },
-                        ...rawNormalized.slice(1),
-                      ];
-                    }
-                  } else {
-                    normalized = [
-                      {
-                        id: "default_section",
-                        title: "Información General",
-                        order: 0,
-                        subsections: [],
-                        fields: [
-                          {
-                            id: "clinical_history_dni",
-                            label: "Historia Clínica (DNI)",
-                            type: "TEXT",
-                            required: true,
-                            order: -1,
-                            placeholder: "Ingrese el DNI/Historia Clínica...",
-                            helpText: "Este campo se autocompleta con el DNI del paciente, pero puede modificarlo si lo requiere.",
-                            isClinicalHistory: true,
-                          }
-                        ]
-                      }
-                    ];
-                  }
-                  const sorted = [...normalized].sort((a, b) => a.order - b.order);
+                  const sorted = prepareFormSections(previewFormQuestions || []);
 
                   const renderPreviewField = (q: FormFieldPayload, fIdx: number) => {
                     const fieldType = (q.type || "").toUpperCase();
@@ -1030,7 +993,7 @@ export const EvaluationBaseForm = ({
                   };
 
                   return sorted.map((sec, secIdx) => {
-                    const sortedFields = [...(sec.fields || [])].sort((a, b) => a.order - b.order);
+                    const sortedFields = [...(sec.fields || [])];
                     const sortedSubsections = [...(sec.subsections || [])].sort((a, b) => a.order - b.order);
 
                     return (

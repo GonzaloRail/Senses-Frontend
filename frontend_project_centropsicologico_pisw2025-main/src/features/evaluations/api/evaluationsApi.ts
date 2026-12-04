@@ -1,4 +1,5 @@
 import api from "@/api/api";
+import { normalizeEvaluationName } from "../utils/evaluationNames";
 import type {
   CreateEvaluationPayload,
   UpdateEvaluationPayload,
@@ -28,6 +29,23 @@ export const getAllEvaluationsApi = async ({
 export const getEvaluationByIdApi = async (id: string) => {
   const response = await api.get(`/api/v1/evaluations/${id}`);
   return response.data;
+};
+
+// Revisar todas las páginas, incluidas las evaluaciones inactivas.
+export const evaluationNameExistsApi = async (name: string, excludingId?: string) => {
+  let page = 1;
+  let totalPages = 1;
+  do {
+    const data = await getAllEvaluationsApi({ page, take: 100 });
+    if (!Array.isArray(data.evaluations) || !Number.isInteger(data.totalPages) || data.totalPages < 0) {
+      throw new Error("No se pudo validar el catálogo de evaluaciones");
+    }
+    if (data.evaluations.some((item: { id: string; name: string }) =>
+      item.id !== excludingId && normalizeEvaluationName(item.name) === normalizeEvaluationName(name))) return true;
+    totalPages = data.totalPages;
+    page += 1;
+  } while (page <= totalPages);
+  return false;
 };
 
 export const getSectionsOrdersApi = async () => {

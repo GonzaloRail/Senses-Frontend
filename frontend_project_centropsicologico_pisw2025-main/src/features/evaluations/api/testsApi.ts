@@ -1,6 +1,11 @@
 import api from "@/api/api";
 import type { CreateTestPayload } from "@/shared/interfaces/models";
 
+export const getTestByIdApi = async (id: string): Promise<{ id: string; testGroupId?: string | null }> => {
+  const response = await api.get(`/api/v1/tests/${id}`);
+  return response.data;
+};
+
 export const createTestApi = async ({
   testToCreate,
 }: {
