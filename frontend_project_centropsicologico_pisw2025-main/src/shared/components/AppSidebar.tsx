@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import {
   Sidebar,
   SidebarContent,
@@ -11,7 +12,7 @@ import { getNavMainItemsByRole } from "../utils/getNavMainItemsByRole";
 import { NavUser } from "./NavUser";
 import { useAuth } from "@/store/auth/auth.store";
 
-const rolesName = {
+const rolesName: Record<string, string> = {
   ADMISSION: "Admisión",
   PSYCHOLOGIST: "Psicólogo",
   ADMIN: "Gerente",
@@ -20,41 +21,45 @@ const rolesName = {
   CASHIER: "Caja y Registro",
   HR: "Recursos Humanos",
 };
+
 export const AppSidebar = ({
   ...props
 }: React.ComponentProps<typeof Sidebar>) => {
-
-  // TODO: get user from store
   const userStored = useAuth((state) => state.user);
   const roleSelected = useAuth((state) => state.roleSelected);
 
   const navMainItems = getNavMainItemsByRole(roleSelected!);
 
   const user = {
-    name: `${userStored?.firstName} ${userStored?.lastName}`,
+    name: `${userStored?.firstName ?? ""} ${userStored?.lastName ?? ""}`.trim(),
     email: userStored?.email ?? "",
-    role: rolesName[roleSelected!] ?? "",
+    role: (roleSelected && rolesName[roleSelected]) || "",
   };
 
   return (
     <Sidebar collapsible="offcanvas" {...props}>
-      <SidebarHeader>
+      <SidebarHeader className="border-b border-white/10 px-3 py-3">
         <SidebarMenu>
           <SidebarMenuItem>
-            <div>
-              <a href="#">
-                <span className="scroll-m-20 text-2xl font-semibold tracking-tight text-white">
-                  Senses Psicólogos
-                </span>
-              </a>
-            </div>
+            <Link
+              to="/"
+              className="flex items-center justify-center rounded-xl bg-[#fafbf8] px-3 py-2 shadow-xs transition hover:bg-white focus-visible:outline-2 focus-visible:outline-[#8ba64a]"
+            >
+              <img
+                src="/senses-landing-logo.png"
+                alt="Senses Psicólogos"
+                className="h-9 w-auto object-contain"
+                width={865}
+                height={288}
+              />
+            </Link>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent className="px-1 py-2">
         <NavMainItems items={navMainItems} />
       </SidebarContent>
-      <SidebarFooter>
+      <SidebarFooter className="border-t border-white/10 p-3">
         <NavUser user={user} />
       </SidebarFooter>
     </Sidebar>
