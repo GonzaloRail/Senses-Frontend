@@ -727,29 +727,15 @@ export const AppointmentScheduler = ({
         type: copiedAppointment.type === "SOCIAL" ? "SOCIAL" : "PARTICULAR",
       });
       await refetchAppointments();
-      showAlert("Cita copiada correctamente", "success");
+      showAlert("Cita duplicada correctamente", "success");
       setCopiedAppointment(null);
       setPasteDialogOpen(false);
       setPasteSlot(null);
       setSelectedSlot(null);
       setFeedback("");
     } catch (error) {
-      setFeedback(error instanceof Error ? error.message : "No se pudo pegar la cita.");
+      setFeedback(error instanceof Error ? error.message : "No se pudo duplicar la cita.");
     }
-  };
-
-  const handleCreateNewFromPasteSlot = () => {
-    if (!pasteSlot) return;
-
-    const targetSlot = pasteSlot;
-    setCopiedAppointment(null);
-    setPasteDialogOpen(false);
-    setPasteSlot(null);
-    setSelectedSlot(targetSlot);
-    setSelectedPatientId("");
-    setForm(getEmptyForm(targetSlot));
-    setFeedback("");
-    setDialogOpen(true);
   };
 
   const handlePatientSelect = (patientId: string) => {
@@ -965,10 +951,10 @@ export const AppointmentScheduler = ({
               <div className="mx-4 mt-4 flex flex-col gap-3 rounded-lg border border-senses-secondary/40 bg-senses-secondary/10 p-3 text-sm text-slate-700 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <p className="font-semibold text-senses-primary">
-                    Cita copiada: {copiedAppointment.patient.firstName} {copiedAppointment.patient.lastName}
+                    Cita lista para duplicar: {copiedAppointment.patient.firstName} {copiedAppointment.patient.lastName}
                   </p>
                   <p className="text-xs text-slate-500">
-                    Selecciona una casilla disponible para pegarla en otro horario.
+                    Selecciona una casilla disponible para duplicar esta cita en ese horario, o cancela para volver a agendar normalmente.
                   </p>
                 </div>
                 <Button
@@ -1445,7 +1431,7 @@ export const AppointmentScheduler = ({
             <DialogDescription>
               {readOnly
                 ? "Revisa la información de la cita."
-                : "Revisa la información de la cita o cópiala para pegarla en otro horario."}
+                : "Revisa la información de la cita o duplícala en otro horario."}
             </DialogDescription>
           </DialogHeader>
 
@@ -1531,7 +1517,7 @@ export const AppointmentScheduler = ({
                 type="button"
               >
                 <Copy className="h-4 w-4" />
-                Copiar cita
+                Duplicar cita
               </Button>
             )}
           </DialogFooter>
@@ -1541,18 +1527,18 @@ export const AppointmentScheduler = ({
       <Dialog open={pasteDialogOpen} onOpenChange={handlePasteDialogOpenChange}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle className="text-senses-primary">Pegar cita copiada</DialogTitle>
+            <DialogTitle className="text-senses-primary">Duplicar cita en este horario</DialogTitle>
             <DialogDescription>
               {pasteSlot
                 ? `${getLongDateLabel(pasteSlot.date)} · ${pasteSlot.label}`
-                : "Selecciona dónde pegar la cita copiada."}
+                : "Confirma el horario donde deseas duplicar la cita."}
             </DialogDescription>
           </DialogHeader>
 
           {copiedAppointment && pasteSlot && (
             <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
               <div>
-                <span className="text-xs font-medium uppercase text-slate-500">Cita copiada</span>
+                <span className="text-xs font-medium uppercase text-slate-500">Cita a duplicar</span>
                 <p className="font-semibold text-senses-primary">
                   {copiedAppointment.patient.firstName} {copiedAppointment.patient.lastName}
                 </p>
@@ -1571,7 +1557,7 @@ export const AppointmentScheduler = ({
               </div>
 
               <p className="text-xs text-slate-500">
-                Se conservarán paciente, motivo y tipo de cita. Se cambiarán fecha, hora y consultorio.
+                Se creará una nueva cita con el mismo paciente, motivo y tipo en la fecha, hora y consultorio seleccionados. La cita original no se modificará.
               </p>
             </div>
           )}
@@ -1592,20 +1578,12 @@ export const AppointmentScheduler = ({
               Cancelar
             </Button>
             <Button
-              className="border-senses-primary bg-white text-senses-primary hover:bg-senses-primary/10"
-              onClick={handleCreateNewFromPasteSlot}
-              type="button"
-              variant="outline"
-            >
-              Crear cita nueva
-            </Button>
-            <Button
               className="bg-senses-success text-white hover:bg-senses-success/90"
               disabled={createAppointmentMutation.isPending}
               onClick={() => void handlePasteCopiedAppointment()}
               type="button"
             >
-              Pegar cita
+              {createAppointmentMutation.isPending ? "Duplicando..." : "Duplicar cita aquí"}
             </Button>
           </DialogFooter>
         </DialogContent>
