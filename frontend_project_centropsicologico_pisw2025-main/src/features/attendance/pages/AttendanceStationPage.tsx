@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SiteHeader } from "@/shared/components/SiteHeader";
-import { attendanceError, attendanceLabels, getAttendanceToday, registerPunch, undoPunch, type Punch } from "../api/attendanceApi";
+import { attendanceError, attendanceLabels, getAttendanceToday, locationsLabel, registerPunch, undoPunch, type Punch } from "../api/attendanceApi";
 
 const todayKey = ["attendance", "today"] as const;
 const clock = new Intl.DateTimeFormat("es-PE", {
@@ -183,6 +183,7 @@ export function AttendanceStationPage() {
                 {result.provisionalDay.expectedStart && result.provisionalDay.expectedEnd && (
                   <p className="text-sm">Horario de hoy {result.provisionalDay.expectedStart}–{result.provisionalDay.expectedEnd}</p>
                 )}
+                <p className="text-sm">Sede: {locationsLabel(result.provisionalDay.locations)}</p>
                 {result.provisionalDay.lateMinutes > 0 && <p className="text-sm">{result.provisionalDay.lateMinutes} min de tardanza</p>}
                 {result.provisionalDay.earlyLeaveMinutes > 0 && <p className="text-sm">{result.provisionalDay.earlyLeaveMinutes} min de salida anticipada</p>}
               </div>
@@ -227,7 +228,12 @@ export function AttendanceStationPage() {
                 </div>
               ) : pending.length === 0 ? <p className="text-muted-foreground">No hay colaboradores sin marcaje en el panel de hoy.</p> : (
                 <ul className="divide-y">
-                  {pending.map((person) => <li className="py-2" key={person.userId}>{person.fullName}</li>)}
+                  {pending.map((person) => (
+                    <li className="flex flex-wrap justify-between gap-x-3 py-2" key={person.userId}>
+                      <span>{person.fullName}</span>
+                      <span className="text-muted-foreground">{person.expectedSchedule} · {locationsLabel(person.locations)}</span>
+                    </li>
+                  ))}
                 </ul>
               )}
             </CardContent>

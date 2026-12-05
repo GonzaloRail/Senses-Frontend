@@ -25,6 +25,7 @@ const punchResponse = z.object({
     expectedEnd: z.string().nullable(),
     lateMinutes: z.number(),
     earlyLeaveMinutes: z.number(),
+    locations: z.array(z.string()).default([]),
   }),
 });
 const todayResponse = z.object({
@@ -37,6 +38,7 @@ const todayResponse = z.object({
     lastOut: timestamp.nullable(),
     punchesCount: z.number(),
     expectedSchedule: z.string(),
+    locations: z.array(z.string()).default([]),
     status: attendanceStatus,
   })),
 }).transform(({ data, ...today }) => ({ ...today, staff: data }));
@@ -160,6 +162,8 @@ export async function getAttendanceToday(signal: AbortSignal) {
   const { data } = await api.get<unknown>(`${endpoint}/today`, { signal });
   return todayResponse.parse(data);
 }
+
+export const locationsLabel = (locations: string[]) => locations.length ? locations.join(", ") : "Sin sede";
 
 export function attendanceError(error: unknown, fallback: string) {
   if (isAxiosError(error) && error.response && error.response.status < 500) {

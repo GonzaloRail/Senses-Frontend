@@ -7,6 +7,7 @@ const staffSchedule = z.array(z.object({
   day: z.enum(staffDays),
   startTime: staffTime,
   endTime: staffTime,
+  locationId: z.string().optional(),
 })).superRefine((blocks, context) => {
   blocks.forEach((block, index) => {
     const start = asSeconds(block.startTime);

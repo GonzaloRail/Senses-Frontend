@@ -189,6 +189,7 @@ export const SystemUserInformation = () => {
           day: schedule.day,
           startTime: schedule.startTime.includes("T") ? schedule.startTime.slice(11, 19) : schedule.startTime,
           endTime: schedule.endTime.includes("T") ? schedule.endTime.slice(11, 19) : schedule.endTime,
+          locationId: schedule.location?.id ?? "",
         })),
       });
       setSelectedRoles(
@@ -369,7 +370,9 @@ export const SystemUserInformation = () => {
           processedDocuments.length > 0 ? processedDocuments : undefined,
         workSchedule: workSchedules,
         attendanceRequired: data.attendanceRequired ?? (mode === "create" ? defaultsToAttendance(data.roles) : undefined),
-        staffSchedule: hasStaffAttendanceSchedule(data.roles) ? data.staffSchedule : undefined,
+        staffSchedule: hasStaffAttendanceSchedule(data.roles)
+          ? data.staffSchedule?.map((block) => ({ ...block, locationId: block.locationId || null }))
+          : undefined,
       };
 
       console.log("userPayload", userPayload); //falta isActive y documentos

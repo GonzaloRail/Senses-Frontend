@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { SiteHeader } from "@/shared/components/SiteHeader";
-import { getAttendanceToday } from "../api/attendanceApi";
+import { getAttendanceToday, locationsLabel } from "../api/attendanceApi";
 import { AttendanceStatusBadge } from "../components/AttendanceStatusBadge";
 import { AttendanceMonthlyReport } from "../components/AttendanceMonthlyReport";
 import { AttendanceRecords } from "../components/AttendanceRecords";
@@ -25,9 +25,9 @@ function AttendanceToday() {
       <p className="rounded-lg border p-4 text-sm">
         {query.data.date} · {staff.filter((person) => person.punchesCount > 0).length} con marcaje · {staff.filter((person) => person.status === "PENDIENTE").length} pendientes · {staff.filter((person) => person.status === "PERMISO").length} con permiso
       </p>
-      <AttendanceTable headers={["Persona", "Horario", "Entrada", "Salida", "Estado"]} rows={staff.map((person) => ({
+      <AttendanceTable headers={["Persona", "Horario", "Sede", "Entrada", "Salida", "Estado"]} rows={staff.map((person) => ({
         id: person.userId,
-        cells: [person.fullName, person.expectedSchedule, attendanceTime(person.firstIn), attendanceTime(person.lastOut), <AttendanceStatusBadge status={person.status} />],
+        cells: [person.fullName, person.expectedSchedule, locationsLabel(person.locations), attendanceTime(person.firstIn), attendanceTime(person.lastOut), <AttendanceStatusBadge status={person.status} />],
       }))} />
     </div>
   );

@@ -18,7 +18,9 @@ export interface User {
   csp?: string;
   isActive: boolean;
   attendanceRequired?: boolean;
-  staffSchedule?: Pick<WorkSchedule, "day" | "startTime" | "endTime">[];
+  staffSchedule?: (Pick<WorkSchedule, "day" | "startTime" | "endTime"> & {
+    location?: { id: string; name: string } | null;
+  })[];
 
   psychologistId?: string;
   psychologist?: User;
