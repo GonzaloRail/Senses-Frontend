@@ -2,9 +2,11 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
+import { ImageUp, Loader2, Trash2 } from "lucide-react";
 import type { FormFieldPayload, FormSectionPayload } from "@/features/evaluations/api/formTemplatesApi";
+import { uploadFormSubmissionImageApi } from "@/features/evaluations/api/formSubmissionsApi";
 
 interface FormFillerModalProps {
   isOpen: boolean;
@@ -48,8 +50,21 @@ export const FormFillerModal = ({
 }: FormFillerModalProps) => {
   const [answers, setAnswers] = useState<Record<string, any>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [uploadingFields, setUploadingFields] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [hasInitialized, setHasInitialized] = useState(false);
+  const uploadSession = useRef(0);
+  const pendingUploads = useRef(new Set<string>());
+
+  useEffect(() => {
+    uploadSession.current += 1;
+    pendingUploads.current.clear();
+    setUploadingFields({});
+    return () => {
+      uploadSession.current += 1;
+      pendingUploads.current.clear();
+    };
+  }, [isOpen, fieldsSchema, patientDni, isReadOnly]);
 
   // Analizar con seguridad el esquema de campos jerárquico
   const parsedSections = useMemo<FormSectionPayload[]>(() => {
@@ -209,6 +224,43 @@ export const FormFillerModal = ({
     });
   }, [isReadOnly]);
 
+  const handleImageUpload = useCallback(async (fieldKey: string, file: File) => {
+    if (isReadOnly || saving || pendingUploads.current.has(fieldKey)) return;
+    if (!file.type.startsWith("image/")) {
+      setErrors((prev) => ({ ...prev, [fieldKey]: "Seleccione un archivo de imagen válido." }));
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setErrors((prev) => ({ ...prev, [fieldKey]: "La imagen no debe superar los 10 MB." }));
+      return;
+    }
+
+    const session = uploadSession.current;
+    pendingUploads.current.add(fieldKey);
+    setUploadingFields((prev) => ({ ...prev, [fieldKey]: true }));
+    setErrors((prev) => {
+      if (!prev[fieldKey]) return prev;
+      const next = { ...prev };
+      delete next[fieldKey];
+      return next;
+    });
+
+    try {
+      const { url } = await uploadFormSubmissionImageApi(file);
+      if (session !== uploadSession.current) return;
+      handleChange(fieldKey, url);
+    } catch (err) {
+      if (session !== uploadSession.current) return;
+      console.error("Error uploading form image:", err);
+      setErrors((prev) => ({ ...prev, [fieldKey]: "Error al subir la imagen. Intente nuevamente." }));
+    } finally {
+      if (session === uploadSession.current) {
+        pendingUploads.current.delete(fieldKey);
+        setUploadingFields((prev) => ({ ...prev, [fieldKey]: false }));
+      }
+    }
+  }, [isReadOnly, saving, handleChange]);
+
   const validate = (): boolean => {
     const newErrors: Record<string, string> = {};
     allFields.forEach((field, index) => {
@@ -236,7 +288,7 @@ export const FormFillerModal = ({
       handleClose();
       return;
     }
-    if (!validate()) return;
+    if (saving || pendingUploads.current.size > 0 || !validate()) return;
     setSaving(true);
     try {
       await onSave(answers);
@@ -495,6 +547,94 @@ export const FormFillerModal = ({
           </div>
         )}
 
+        {/* IMAGE */}
+        {field.type === "IMAGE" && (
+          <div className="flex flex-col gap-2">
+            {answers[fieldKey] ? (
+              <div className="relative inline-block w-fit rounded-lg border border-slate-200 bg-slate-50 p-2">
+                <img
+                  src={answers[fieldKey]}
+                  alt={field.label}
+                  className="max-h-56 max-w-full rounded object-contain"
+                />
+                {!isReadOnly && (
+                  <div className="mt-2 flex items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer">
+                      <ImageUp className="h-3.5 w-3.5" />
+                      Cambiar imagen
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        disabled={!!uploadingFields[fieldKey]}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void handleImageUpload(fieldKey, file);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!!uploadingFields[fieldKey]}
+                      onClick={() => handleChange(fieldKey, "")}
+                      className="h-7 text-xs text-red-600 hover:text-red-700 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5 mr-1" />
+                      Quitar
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div>
+                {isReadOnly ? (
+                  <span className="text-xs text-slate-400 italic">Sin imagen adjunta</span>
+                ) : (
+                  <label
+                    className={`flex flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed p-5 text-center transition-colors cursor-pointer ${
+                      hasError
+                        ? "border-red-400 bg-red-50/30"
+                        : "border-slate-300 bg-slate-50/50 hover:border-senses-primary/60 hover:bg-slate-50"
+                    }`}
+                  >
+                    {uploadingFields[fieldKey] ? (
+                      <>
+                        <Loader2 className="h-5 w-5 animate-spin text-senses-primary" />
+                        <span className="text-xs font-medium text-slate-600">Subiendo imagen...</span>
+                      </>
+                    ) : (
+                      <>
+                        <ImageUp className="h-6 w-6 text-slate-400" />
+                        <span className="text-xs font-medium text-slate-700">
+                          Haz clic para subir una imagen
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          PNG, JPG o WEBP (máx. 10 MB)
+                        </span>
+                      </>
+                    )}
+                    <input
+                      id={fieldKey}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={!!uploadingFields[fieldKey]}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) void handleImageUpload(fieldKey, file);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {hasError && (
           <span style={{ fontSize: "0.75rem", color: "#ef4444", fontWeight: 500 }}>
             {errors[fieldKey]}
@@ -702,7 +842,7 @@ export const FormFillerModal = ({
             {!isReadOnly && (
               <Button
                 type="submit"
-                disabled={saving}
+                disabled={saving || Object.values(uploadingFields).some(Boolean)}
                 className="bg-senses-primary text-white hover:bg-senses-primary/95 cursor-pointer"
               >
                 {saving ? "Guardando..." : "Guardar Respuestas"}

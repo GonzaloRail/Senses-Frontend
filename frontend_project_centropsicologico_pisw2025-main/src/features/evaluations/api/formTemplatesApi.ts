@@ -3,7 +3,7 @@ import api from "@/api/api";
 export interface FormFieldPayload {
   id?: string;
   label: string;
-  type: "TEXT" | "TEXTAREA" | "NUMBER" | "DATE" | "SELECT" | "RADIO" | "CHECKBOX" | "SCALE";
+  type: "TEXT" | "TEXTAREA" | "NUMBER" | "DATE" | "SELECT" | "RADIO" | "CHECKBOX" | "SCALE" | "IMAGE";
   required: boolean;
   order: number;
   placeholder?: string;

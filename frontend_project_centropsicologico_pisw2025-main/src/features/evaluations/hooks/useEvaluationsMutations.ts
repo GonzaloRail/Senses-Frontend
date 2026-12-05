@@ -4,6 +4,7 @@ import {
   updateEvaluationStatusApi,
   createEvaluationApi,
   updateSectionsOrdersApi,
+  deleteEvaluationApi,
 } from "../api/evaluationsApi";
 import { queryClient } from "@/lib/queryClient";
 import {
@@ -49,6 +50,19 @@ export const useUpdateEvaluationStatus = () => {
     mutationFn: updateEvaluationStatusApi,
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["evaluation", data.id] });
+      queryClient.invalidateQueries({ queryKey: ["clinical-history-sorted"] });
+      queryClient.invalidateQueries({ queryKey: ["clinical-history"] });
+    },
+  });
+};
+
+export const useDeleteEvaluation = () => {
+  return useMutation({
+    mutationFn: deleteEvaluationApi,
+    onSuccess: (_, id) => {
+      queryClient.invalidateQueries({ queryKey: ["evaluations"] });
+      queryClient.invalidateQueries({ queryKey: ["evaluation", id] });
+      queryClient.invalidateQueries({ queryKey: ["sections"] });
       queryClient.invalidateQueries({ queryKey: ["clinical-history-sorted"] });
       queryClient.invalidateQueries({ queryKey: ["clinical-history"] });
     },

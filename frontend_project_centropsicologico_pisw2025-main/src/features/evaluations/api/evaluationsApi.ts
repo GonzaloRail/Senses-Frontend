@@ -86,3 +86,8 @@ export const updateEvaluationStatusApi = async ({
   });
   return response.data;
 };
+
+export const deleteEvaluationApi = async (id: string) => {
+  const response = await api.delete(`/api/v1/evaluations/${id}`);
+  return response.data;
+};

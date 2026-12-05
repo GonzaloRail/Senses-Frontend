@@ -18,6 +18,39 @@ if (typeof window !== "undefined") {
   window.Buffer = window.Buffer || Buffer;
 }
 
+// El backend almacena WEBP, que React PDF no puede incrustar directamente.
+// El navegador lo decodifica y entrega PNG únicamente para esta exportación.
+const imageForPdf = (url: string): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const image = new window.Image();
+    image.crossOrigin = "anonymous";
+    const timer = window.setTimeout(() => {
+      image.onload = null;
+      image.onerror = null;
+      reject(new Error("La imagen del reporte tardó demasiado en cargar"));
+    }, 15000);
+    image.onerror = () => {
+      window.clearTimeout(timer);
+      reject(new Error("No se pudo cargar la imagen del reporte"));
+    };
+    image.onload = () => {
+      window.clearTimeout(timer);
+      try {
+        const canvas = document.createElement("canvas");
+        const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("No se pudo convertir la imagen para el PDF");
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/png"));
+      } catch (error) {
+        reject(error);
+      }
+    };
+    image.src = url;
+  });
+
 const ensureHierarchicalSchema = (schema: any[]): FormSectionPayload[] => {
   if (!schema || schema.length === 0) return [];
   // Si el primer elemento tiene un tipo de campo, es un esquema plano antiguo
@@ -253,9 +286,18 @@ export const ClinicalReportPDF: React.FC<ClinicalReportPDFProps> = ({
                   {section.fields?.map((field) => (
                     <View key={field.id} style={styles.fieldRow}>
                       <Text style={styles.fieldLabel}>{field.label}</Text>
-                      <Text style={styles.fieldValue}>
-                        {renderValue(answers[field.id!])}
-                      </Text>
+                      {field.type === "IMAGE" &&
+                      typeof answers[field.id!] === "string" &&
+                      answers[field.id!].startsWith("http") ? (
+                        <Image
+                          src={() => imageForPdf(answers[field.id!])}
+                          style={{ maxWidth: 260, maxHeight: 200, objectFit: "contain", marginTop: 4 }}
+                        />
+                      ) : (
+                        <Text style={styles.fieldValue}>
+                          {renderValue(answers[field.id!])}
+                        </Text>
+                      )}
                     </View>
                   ))}
 
@@ -266,9 +308,18 @@ export const ClinicalReportPDF: React.FC<ClinicalReportPDFProps> = ({
                       {sub.fields?.map((field) => (
                         <View key={field.id} style={styles.fieldRow}>
                           <Text style={styles.fieldLabel}>{field.label}</Text>
-                          <Text style={styles.fieldValue}>
-                            {renderValue(answers[field.id!])}
-                          </Text>
+                          {field.type === "IMAGE" &&
+                          typeof answers[field.id!] === "string" &&
+                          answers[field.id!].startsWith("http") ? (
+                            <Image
+                              src={() => imageForPdf(answers[field.id!])}
+                              style={{ maxWidth: 260, maxHeight: 200, objectFit: "contain", marginTop: 4 }}
+                            />
+                          ) : (
+                            <Text style={styles.fieldValue}>
+                              {renderValue(answers[field.id!])}
+                            </Text>
+                          )}
                         </View>
                       ))}
                     </View>
