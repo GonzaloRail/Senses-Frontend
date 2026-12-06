@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { SearchableSelect } from "@/shared/components/SearchableSelect";
 import { useOfficesSearchQuery } from "@/features/offices/hooks/useOfficesQueries";
-import { mergeScheduleOfficeOptions, type ScheduleOfficeOption } from "../utils/scheduleOffice";
+import { mergeScheduleOfficeOptions, officeOptionLabel, type ScheduleOfficeOption } from "../utils/scheduleOffice";
 
 const days = [
   { id: "MONDAY", label: "Lunes" },
@@ -50,7 +50,11 @@ export const UserWorkSchedule = ({
   const officesSearch = useOfficesSearchQuery();
   const officeOptions = mergeScheduleOfficeOptions(
     assignedOfficeOptions,
-    officesSearch.offices.map((office) => ({ value: office.id, label: office.name }))
+    officesSearch.offices.map((office) => ({
+      value: office.id,
+      label: officeOptionLabel(office.name, office.location?.name),
+      location: office.location?.name,
+    }))
   );
 
   return (
@@ -184,22 +188,33 @@ export const UserWorkSchedule = ({
                   <Controller
                     control={control}
                     name={`workSchedule.${originalIndex}.officeId`}
-                    render={({ field, fieldState }) => isViewMode ? (
-                      <div className="my-2 w-full max-w-md rounded-md border bg-muted/20 p-2">
-                        {officeOptions.find((option) => option.value === field.value)?.label ??
-                          (field.value ? "Consultorio asignado" : "Sin consultorio asignado")}
-                      </div>
-                    ) : (
-                      <SearchableSelect
-                        readOnly={isViewMode}
-                        options={officeOptions}
-                        value={field.value || undefined}
-                        onValueChange={field.onChange}
-                        placeholder="Seleccionar consultorio"
-                        onSearch={officesSearch.setNameQuery}
-                        error={fieldState.error?.message}
-                      />
-                    )}
+                    render={({ field, fieldState }) => {
+                      const selected = officeOptions.find((option) => option.value === field.value);
+                      return (
+                        <>
+                          {isViewMode ? (
+                            <div className="my-2 w-full max-w-md rounded-md border bg-muted/20 p-2">
+                              {selected?.label ??
+                                (field.value ? "Consultorio asignado" : "Sin consultorio asignado")}
+                            </div>
+                          ) : (
+                            <SearchableSelect
+                              readOnly={isViewMode}
+                              options={officeOptions}
+                              value={field.value || undefined}
+                              onValueChange={field.onChange}
+                              placeholder="Seleccionar consultorio"
+                              onSearch={officesSearch.setNameQuery}
+                              error={fieldState.error?.message}
+                            />
+                          )}
+                          <label className="text-sm font-medium">Sede</label>
+                          <div className="my-2 w-full max-w-md rounded-md border bg-muted/20 p-2">
+                            {selected?.location ?? (field.value ? "Sede no disponible" : "Selecciona un consultorio")}
+                          </div>
+                        </>
+                      );
+                    }}
                   />
                 </div>
               </CardContent>

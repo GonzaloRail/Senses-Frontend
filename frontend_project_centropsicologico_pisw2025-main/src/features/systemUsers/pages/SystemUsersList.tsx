@@ -42,6 +42,20 @@ export const SystemUsersList = () => {
       ),
     },
     {
+      accessorKey: "locations",
+      header: "Sede",
+      cell: ({ row }) =>
+        row.original.locations.length === 0 ? (
+          <span className="text-muted-foreground">Sin sede</span>
+        ) : (
+          <div className="flex flex-wrap gap-1">
+            {row.original.locations.map((location) => (
+              <Badge key={location} variant="secondary">{location}</Badge>
+            ))}
+          </div>
+        ),
+    },
+    {
       accessorKey: "status",
       header: "Estado",
       cell: ({ row }) => (
@@ -79,6 +93,16 @@ export const SystemUsersList = () => {
     },
   ];
 
+  const toRow = (user: UsersPaginatedResponse["users"][number]): SystemUsersListSchema => ({
+    id: user.id,
+    name: `${user.firstName} ${user.lastName}`,
+    role: user.roles.map((role) => rolesName[role.role.name]),
+    locations: user.locations ?? [],
+    status: user.isActive,
+    attendanceRequired: user.attendanceRequired,
+    adminButton: "Administrar",
+  });
+
   const fetchData = async ({ pageIndex = 0, pageSize = 10 }) => {
     const page = pageIndex + 1;
     const take = pageSize;
@@ -88,14 +112,7 @@ export const SystemUsersList = () => {
       queryFn: () => getAllUsersPaginatedApi({ page, take }),
     });
 
-    const data = dataResponse.users.map((user) => ({
-      id: user.id,
-      name: `${user.firstName} ${user.lastName}`,
-      role: user.roles.map((role) => rolesName[role.role.name]),
-      status: user.isActive,
-      attendanceRequired: user.attendanceRequired,
-      adminButton: "Administrar",
-    }));
+    const data = dataResponse.users.map(toRow);
 
     return {
       data: data,
@@ -116,14 +133,7 @@ export const SystemUsersList = () => {
       queryFn: () => getAllUsersPaginatedApi({ page, take, search }),
     });
 
-    const data = dataResponse.users.map((user) => ({
-      id: user.id,
-      name: `${user.firstName} ${user.lastName}`,
-      role: user.roles.map((role) => rolesName[role.role.name]),
-      status: user.isActive,
-      attendanceRequired: user.attendanceRequired,
-      adminButton: "Administrar",
-    }));
+    const data = dataResponse.users.map(toRow);
 
     return {
       data: data,
