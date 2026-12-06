@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const testFormSchema = z.object({
-  testName: z.string().min(1, "El nombre es requerido"),
+  testName: z.string().trim().min(1, "El nombre es requerido"),
   testDescription: z
     .string()
     .max(255, "La descripción no puede exceder los 255 caracteres")

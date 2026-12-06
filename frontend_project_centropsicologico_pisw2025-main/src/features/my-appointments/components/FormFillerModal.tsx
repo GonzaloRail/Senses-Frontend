@@ -5,6 +5,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { ImageUp, Loader2, Trash2 } from "lucide-react";
+import { prepareFormSections } from "@/features/evaluations/utils/formFieldOrder";
 import type { FormFieldPayload, FormSectionPayload } from "@/features/evaluations/api/formTemplatesApi";
 import { uploadFormSubmissionImageApi } from "@/features/evaluations/api/formSubmissionsApi";
 
@@ -18,23 +19,6 @@ interface FormFillerModalProps {
   patientDni?: string;
   onSave: (answers: Record<string, any>) => Promise<void>;
 }
-
-const ensureHierarchicalSchema = (schema: any[]): FormSectionPayload[] => {
-  if (schema.length === 0) return [];
-  // Si el primer elemento tiene un tipo de campo, es un esquema plano antiguo
-  if (schema[0] && (schema[0] as any).type !== undefined) {
-    return [
-      {
-        id: "default_section",
-        title: "Información General",
-        order: 0,
-        fields: schema as FormFieldPayload[],
-        subsections: [],
-      },
-    ];
-  }
-  return schema as FormSectionPayload[];
-};
 
 const EMPTY_OBJECT = {};
 
@@ -78,56 +62,7 @@ export const FormFillerModal = ({
         console.error("Error parsing fieldsSchema in FormFillerModal:", e);
       }
     }
-    const normalized = ensureHierarchicalSchema(rawSchema);
-
-    // Inyectar dinámicamente el campo de "Historia Clínica (DNI)" en la primera sección si no existe
-    if (normalized.length > 0) {
-      const firstSection = normalized[0];
-      const hasClinicalHistory = (firstSection.fields || []).some(
-        (f) => f.isClinicalHistory || f.id === "clinical_history_dni"
-      );
-      if (!hasClinicalHistory) {
-        const clinicalHistoryField: FormFieldPayload = {
-          id: "clinical_history_dni",
-          label: "Historia Clínica (DNI)",
-          type: "TEXT",
-          required: true,
-          order: -1, // Se renderiza al inicio
-          placeholder: "Ingrese el DNI/Historia Clínica...",
-          helpText: "Este campo se autocompleta con el DNI del paciente, pero puede modificarlo si lo requiere.",
-          isClinicalHistory: true,
-        };
-        return [
-          {
-            ...firstSection,
-            fields: [clinicalHistoryField, ...(firstSection.fields || [])],
-          },
-          ...normalized.slice(1),
-        ];
-      }
-    } else {
-      return [
-        {
-          id: "default_section",
-          title: "Información General",
-          order: 0,
-          subsections: [],
-          fields: [
-            {
-              id: "clinical_history_dni",
-              label: "Historia Clínica (DNI)",
-              type: "TEXT",
-              required: true,
-              order: -1,
-              placeholder: "Ingrese el DNI/Historia Clínica...",
-              helpText: "Este campo se autocompleta con el DNI del paciente, pero puede modificarlo si lo requiere.",
-              isClinicalHistory: true,
-            }
-          ]
-        }
-      ];
-    }
-    return normalized;
+    return prepareFormSections(rawSchema);
   }, [fieldsSchema]);
 
   // Extraer una lista plana de todos los campos para inicialización, validación y guardado
@@ -170,7 +105,7 @@ export const FormFillerModal = ({
     }
 
     if (isOpen && allFields.length > 0 && !hasInitialized) {
-      const initialAnswers: Record<string, any> = {};
+      const initialAnswers: Record<string, any> = { ...parsedExistingResponseData };
       allFields.forEach((field, index) => {
         const fieldKey = field.id || `field_${index}`;
         if (parsedExistingResponseData && parsedExistingResponseData[fieldKey] !== undefined) {
@@ -740,7 +675,7 @@ export const FormFillerModal = ({
                 </p>
               ) : (
                 sortedSections.map((section, secIdx) => {
-                  const sortedFields = [...(section.fields || [])].sort((a, b) => a.order - b.order);
+                  const sortedFields = [...(section.fields || [])];
                   const sortedSubsections = [...(section.subsections || [])].sort((a, b) => a.order - b.order);
 
                   return (

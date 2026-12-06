@@ -10,7 +10,8 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { Evaluation } from "@/shared/interfaces/models";
-import { getEvaluationByIdApi } from "../api/evaluationsApi";
+import { getEvaluationByIdApi, evaluationNameExistsApi } from "../api/evaluationsApi";
+import { normalizeEvaluationName } from "../utils/evaluationNames";
 import {
   useCreateTestBatch,
   useUpdateEvaluation,
@@ -21,6 +22,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/store/auth/auth.store";
 import { uploadFileToCloudStorage } from "@/shared/utils/uploadFileToCloudStorage";
 import { createFormTemplateApi } from "../api/formTemplatesApi";
+import { getTestByIdApi } from "../api/testsApi";
 
 const mapFieldToBackend = (q: any, idx: number): any => {
   let type = q.type;
@@ -150,6 +152,10 @@ export const EditEvaluation = () => {
     templateContent?: string;
   }) => {
     const currentTests = form.getValues("psychologicalTests");
+    if (currentTests.some((item) => normalizeEvaluationName(item.name) === normalizeEvaluationName(test.name))) {
+      showAlert("Ya existe una prueba con este nombre en la evaluación", "error");
+      return;
+    }
     form.setValue("psychologicalTests", [...currentTests, test]);
   };
 
@@ -181,6 +187,20 @@ export const EditEvaluation = () => {
 
     setLoading(true);
     try {
+      if (await evaluationNameExistsApi(data.name, evaluationData.id)) {
+        form.setError("name", { message: "Ya existe una evaluación con este nombre" });
+        showAlert("Ya existe una evaluación con este nombre", "error");
+        return;
+      }
+      // El detalle de la evaluación puede omitir testGroupId. Resolver el grupo
+      // desde la prueba original antes de publicar otra versión.
+      const resolvedNewTests = await Promise.all(data.psychologicalTests.filter((test) => test.isNew).map(async (test) => {
+        if (test.testGroupId && deactivatedTestIds.includes(test.testGroupId)) {
+          const original = await getTestByIdApi(test.testGroupId);
+          return { ...test, testGroupId: original.testGroupId || original.id };
+        }
+        return test;
+      }));
       // 1. Desactivar pruebas eliminadas en la base de datos
       if (deactivatedTestIds.length > 0) {
         await Promise.all(
@@ -205,7 +225,7 @@ export const EditEvaluation = () => {
         isActive: data.isActive ?? evaluationData.isActive,
       };
 
-      await new Promise<void>((resolve) => {
+      await new Promise<void>((resolve, reject) => {
         updateEvaluation(
           {
             id: evaluationData.id,
@@ -213,12 +233,13 @@ export const EditEvaluation = () => {
           },
           {
             onSuccess: () => resolve(),
+            onError: reject,
           }
         );
       });
 
       // 3. Procesar nuevas pruebas
-      const newTests = data.psychologicalTests.filter((test) => test.isNew);
+      const newTests = resolvedNewTests;
 
       if (newTests.length > 0) {
         showAlert("Procesando nuevas pruebas...", "info");
@@ -325,6 +346,7 @@ export const EditEvaluation = () => {
       />
       {/* Modal: Carga de Word clásica */}
       <AddTestModal
+        existingNames={form.watch("psychologicalTests").map((test) => test.name)}
         isOpen={isAddTestModalOpen}
         onClose={() => setIsAddTestModalOpen(false)}
         onSave={handleAddTest}

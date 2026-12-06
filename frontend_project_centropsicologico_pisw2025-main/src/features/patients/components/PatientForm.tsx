@@ -355,7 +355,7 @@ export const PatientForm = ({ data, patientId }: PatientFormProps) => {
   // Guardar paciente (simulado)
   const handleSave = async () => {
     try {
-      const values = getValues();
+      const values = patientFormSchema.parse(getValues());
 
       if (mode !== "view" && showComplementary && !values.acceptDataPolicy) {
         setOpenSections((current) => ({ ...current, consent: true }));
@@ -551,10 +551,13 @@ export const PatientForm = ({ data, patientId }: PatientFormProps) => {
               />
               <InputWithHelper
                 id="dni"
+                inputMode="numeric"
+                maxLength={8}
                 label="DNI"
                 readOnly={isViewMode}
                 helper="Ingrese el DNI"
                 {...register("dni")}
+                onChange={(event) => setValue("dni", event.target.value.replace(/\D/g, "").slice(0, 8), { shouldDirty: true, shouldValidate: true })}
                 errors={errors.dni}
               />
               <SelectWithHelper
@@ -662,19 +665,25 @@ export const PatientForm = ({ data, patientId }: PatientFormProps) => {
               />
               <InputWithHelper
                 id="parentDni"
+                inputMode="numeric"
+                maxLength={8}
                 label="DNI del apoderado"
                 readOnly={isViewMode}
                 helper="Ingrese el DNI del apoderado (opcional)"
                 {...register("parentDni")}
+                onChange={(event) => setValue("parentDni", event.target.value.replace(/\D/g, "").slice(0, 8), { shouldDirty: true, shouldValidate: true })}
                 errors={errors.parentDni}
               />
               <InputWithHelper
                 id="parentPhoneNumber"
+                inputMode="numeric"
+                maxLength={9}
                 label="Teléfono del apoderado"
                 value={watch("parentPhoneNumber")}
                 readOnly={isViewMode}
                 helper="Ingrese el teléfono del apoderado (opcional)"
                 {...register("parentPhoneNumber")}
+                onChange={(event) => setValue("parentPhoneNumber", event.target.value.replace(/\D/g, "").slice(0, 9), { shouldDirty: true, shouldValidate: true })}
                 errors={errors.parentPhoneNumber}
               />
               {/* Región, provincia, distrito */}

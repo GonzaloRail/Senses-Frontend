@@ -33,7 +33,7 @@ import { uploadFileToCloudStorage } from "@/shared/utils/uploadFileToCloudStorag
 import { getFormTemplateByTestIdApi } from "@/features/evaluations/api/formTemplatesApi";
 import { createFormSubmissionApi, updateFormSubmissionApi } from "@/features/evaluations/api/formSubmissionsApi";
 import { FormFillerModal } from "../components/FormFillerModal";
-import { getAllEvaluationsByClinicalHistoryIdSortedBySectionApi } from "@/features/clinical-histories/api/clinicalHistoriesApi";
+import { useGetAllEvaluationsByClinicalHistoryIdSortedBySectionQuery } from "@/features/clinical-histories/hooks/useClinicalHistoriesQueries";
 import { ClinicalHistorySections } from "@/features/clinical-histories/components/ClinicalHistorySections ";
 
 export const MyAppointmentInformation = () => {
@@ -83,7 +83,8 @@ export const MyAppointmentInformation = () => {
   const [patient, setPatient] = useState<Patient | null>(null);
   const [evaluations, setEvaluations] = useState<AppointmentEvaluations[]>([]);
   const [selectedEvaluationId, setSelectedEvaluationId] = useState<string>("");
-  const [clinicalHistorySections, setClinicalHistorySections] = useState<any[]>([]);
+  const { data: clinicalHistorySections = [] } =
+    useGetAllEvaluationsByClinicalHistoryIdSortedBySectionQuery(patient?.clinicalHistoryId || "");
 
   // Dynamic form state
   const [isFormFillerOpen, setIsFormFillerOpen] = useState(false);
@@ -115,12 +116,6 @@ export const MyAppointmentInformation = () => {
         });
         setEvaluations(evaluations);
 
-        if (patient?.clinicalHistoryId) {
-          const historySections = await getAllEvaluationsByClinicalHistoryIdSortedBySectionApi(
-            patient.clinicalHistoryId
-          );
-          setClinicalHistorySections(historySections);
-        }
       } catch (err) {
         console.error("Error al obtener datos del paciente o cita:", err);
       }

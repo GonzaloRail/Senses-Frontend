@@ -7,8 +7,10 @@ import { testFormSchema, type TestFormSchema } from "@/shared/interfaces/forms/T
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { useAlert } from "@/shared/hooks/useAlert";
+import { normalizeEvaluationName } from "../utils/evaluationNames";
 
 interface AddTestModalProps {
+  existingNames?: string[];
   isOpen: boolean;
   onClose: () => void;
   onSave: (test: {
@@ -20,7 +22,7 @@ interface AddTestModalProps {
   }) => void;
 }
 
-export const AddTestModal = ({ isOpen, onSave, onClose }: AddTestModalProps) => {
+export const AddTestModal = ({ isOpen, onSave, onClose, existingNames = [] }: AddTestModalProps) => {
   const { showAlert } = useAlert();
   const form = useForm<TestFormSchema>({
     resolver: zodResolver(testFormSchema),
@@ -32,6 +34,10 @@ export const AddTestModal = ({ isOpen, onSave, onClose }: AddTestModalProps) => 
   });
 
   const onSubmit: SubmitHandler<TestFormSchema> = (data) => {
+    if (existingNames.some((name) => normalizeEvaluationName(name) === normalizeEvaluationName(data.testName))) {
+      form.setError("testName", { message: "Ya existe una prueba con este nombre en la evaluación" });
+      return;
+    }
     // Validar que el archivo existe
     if (!data.testFile || data.testFile.length === 0) {
       showAlert("Debe seleccionar un archivo", "error");

@@ -12,6 +12,8 @@ interface InputWithHelperProps {
   readOnly?: boolean
   disabled?: boolean
   placeholder?: string
+  maxLength?: number
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"]
 
   // Para React Hook Form
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

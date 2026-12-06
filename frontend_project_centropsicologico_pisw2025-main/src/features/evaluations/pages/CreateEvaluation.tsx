@@ -17,6 +17,8 @@ import {
 import { useAuth } from "@/store/auth/auth.store";
 import { uploadFileToCloudStorage } from "@/shared/utils/uploadFileToCloudStorage";
 import { createFormTemplateApi } from "../api/formTemplatesApi";
+import { evaluationNameExistsApi } from "../api/evaluationsApi";
+import { normalizeEvaluationName } from "../utils/evaluationNames";
 
 const mapFieldToBackend = (q: any, idx: number): any => {
   let type = q.type;
@@ -105,6 +107,10 @@ export const CreateEvaluation = () => {
     templateContent?: string;
   }) => {
     const currentTests = form.getValues("psychologicalTests");
+    if (currentTests.some((item) => normalizeEvaluationName(item.name) === normalizeEvaluationName(test.name))) {
+      showAlert("Ya existe una prueba con este nombre en la evaluación", "error");
+      return;
+    }
     form.setValue("psychologicalTests", [...currentTests, test]);
   };
 
@@ -127,6 +133,11 @@ export const CreateEvaluation = () => {
   const onSubmit: SubmitHandler<EvaluationFormSchema> = async (data) => {
     setLoading(true);
     try {
+      if (await evaluationNameExistsApi(data.name)) {
+        form.setError("name", { message: "Ya existe una evaluación con este nombre" });
+        showAlert("Ya existe una evaluación con este nombre", "error");
+        return;
+      }
       // 1. Primero crear la evaluación
       const evaluationData = {
         name: data.name,
@@ -136,13 +147,14 @@ export const CreateEvaluation = () => {
       };
 
       // Crear la evaluación y obtener su ID
-      const createdEvaluation = await new Promise<{ id: string }>((resolve) => {
+      const createdEvaluation = await new Promise<{ id: string }>((resolve, reject) => {
         createEvaluation(
           { evaluationToCreate: evaluationData },
           {
             onSuccess: (evaluation) => {
               resolve(evaluation);
             },
+            onError: reject,
           }
         );
       });
@@ -256,6 +268,7 @@ export const CreateEvaluation = () => {
       />
       {/* Modal: Carga de Word clásica */}
       <AddTestModal
+        existingNames={form.watch("psychologicalTests").map((test) => test.name)}
         isOpen={isAddTestModalOpen}
         onClose={() => setIsAddTestModalOpen(false)}
         onSave={handleAddTest}
