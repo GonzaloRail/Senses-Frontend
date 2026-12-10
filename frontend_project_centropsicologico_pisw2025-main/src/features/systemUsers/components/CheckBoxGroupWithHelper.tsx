@@ -79,6 +79,8 @@ export const CheckboxGroupWithHelper = forwardRef<HTMLDivElement, CheckboxGroupW
 
     // Manejar cambio individual
     const handleOptionChange = (optionId: string, checked: boolean) => {
+      if (disabled) return
+
       const newSelectedValues = checked
         ? [...selectedValues, optionId]
         : selectedValues.filter(value => value !== optionId)
@@ -116,7 +118,11 @@ export const CheckboxGroupWithHelper = forwardRef<HTMLDivElement, CheckboxGroupW
               />
               <Label 
                 htmlFor={`${id}-${option.id}`} 
-                className="text-sm font-normal cursor-pointer"
+                className={`text-sm font-normal ${
+                  disabled || option.disabled
+                    ? "cursor-not-allowed text-muted-foreground"
+                    : "cursor-pointer"
+                }`}
               >
                 {option.label}
               </Label>

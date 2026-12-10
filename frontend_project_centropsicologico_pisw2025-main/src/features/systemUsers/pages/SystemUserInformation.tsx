@@ -201,6 +201,7 @@ export const SystemUserInformation = () => {
   }, [id, mode, userData, reset]);
 
   const isViewMode = mode === "view";
+  const canEditRoles = roleSelected === "ADMIN";
 
   // Manejar archivos: actualiza el valor en React Hook Form
   const handleFileUpload = (field: keyof UserFormSchema, file: File | null) => {
@@ -209,6 +210,7 @@ export const SystemUserInformation = () => {
 
   // Manejar roles (checkbox group)
   const handleRolesChange = (newRoles: string[]) => {
+    if (!canEditRoles) return;
     setValue("roles", newRoles, { shouldValidate: true });
     setSelectedRoles(newRoles as RoleType[]);
   };
@@ -606,7 +608,12 @@ export const SystemUserInformation = () => {
                     selectedValues={isViewMode ? userRoleNames : watch("roles")}
                     onSelectionChange={handleRolesChange}
                     readOnly={isViewMode}
-                    helper="Seleccione uno o más roles para el usuario"
+                    disabled={!canEditRoles}
+                    helper={
+                      canEditRoles
+                        ? "Seleccione uno o más roles para el usuario"
+                        : "Solo Gerencia puede modificar los roles del usuario"
+                    }
                     columns={2}
                     errors={errors.roles}
                     {...register("roles")}

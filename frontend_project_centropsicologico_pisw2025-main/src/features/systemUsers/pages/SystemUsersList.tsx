@@ -8,6 +8,7 @@ import { Outlet, useNavigate } from "react-router";
 import { queryClient } from "@/lib/queryClient";
 import { getAllUsersPaginatedApi } from "../api/systemUsersApi";
 import type { UsersPaginatedResponse } from "@/shared/interfaces/apiResponses/getAllUsersPaginatedResponse";
+import { useAuth } from "@/store/auth/auth.store";
 
 const rolesName = {
   ADMISSION: "Admisión",
@@ -21,6 +22,7 @@ const rolesName = {
 
 export const SystemUsersList = () => {
   const navigate = useNavigate();
+  const canCreateUser = useAuth((state) => state.roleSelected) === "ADMIN";
   const columns: ColumnDef<SystemUsersListSchema>[] = [
     {
       accessorKey: "name",
@@ -153,12 +155,16 @@ export const SystemUsersList = () => {
                 searchLabel: "Buscar por DNI",
                 fetchDataSearch: fetchDataSearch,
               }}
-              addItem={{
-                addItemLabel: "Agregar nuevo usuario",
-                onClickAddItem: () => {
-                  navigate("/create-user");
-                },
-              }}
+              addItem={
+                canCreateUser
+                  ? {
+                      addItemLabel: "Agregar nuevo usuario",
+                      onClickAddItem: () => {
+                        navigate("/create-user");
+                      },
+                    }
+                  : undefined
+              }
               filter={{
                 filterLabel: "Filtrar por rol",
                 filterLabelMobile: "Rol",

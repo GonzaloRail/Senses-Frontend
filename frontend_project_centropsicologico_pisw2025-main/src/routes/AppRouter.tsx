@@ -193,6 +193,7 @@ export const AppRouter = () => {
                 <Route path="locations/create" element={<CreateLocation />} />
 
                 <Route path="financial-dashboard/" element={<FinancialDashboard />} />
+                <Route path="create-user" element={<SystemUserInformation />} />
               </Route>
 
               <Route element={<ProtectedRoute allowedRoles={["PSYCHOLOGIST", "INTERNAL", "ADMISSION", "CASHIER"]} />}>
@@ -226,7 +227,6 @@ export const AppRouter = () => {
                 <Route path="announcements/" element={<AnnouncementManagementPage />} />
                 <Route path="system-users/" element={<SystemUsersList />} />
                 <Route path="user-information/:id" element={<SystemUserInformation />} />
-                <Route path="create-user" element={<SystemUserInformation />} />
               </Route>
 
               {/* Gestión de licencias habilitada para Gerencia y Recursos Humanos */}

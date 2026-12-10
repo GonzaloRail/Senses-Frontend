@@ -32,7 +32,6 @@ export const createUserFormSchema = (
     roles: z
       .array(z.string())
       .min(1, "Debe seleccionar al menos un rol")
-      .max(3, "No puede seleccionar más de 3 roles")
       .refine((roles) => {
         // Validación personalizada: no puede ser Interno y Gerente a la vez
         const hasInterno = roles.includes("INTERNAL");

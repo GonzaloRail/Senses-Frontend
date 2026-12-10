@@ -64,6 +64,15 @@ test("the exception can be disabled and retains name, role and office validation
   assert.equal(edit.safeParse({ ...base(), firstName: "" }).success, false);
   assert.equal(edit.safeParse({ ...base(), roles: [] }).success, false);
   assert.equal(edit.safeParse({ ...base(), roles: ["ADMIN", "INTERNAL"] }).success, false);
+  assert.equal(edit.safeParse({ ...base(), roles: ["ADMIN", "PSYCHOLOGIST", "ADMISSION", "CASHIER", "HR"] }).success, true);
+  assert.equal(userFormSchema.safeParse({
+    ...base(),
+    roles: ["ADMIN", "PSYCHOLOGIST", "ADMISSION", "CASHIER"],
+    cv: "https://example.invalid/cv.pdf",
+    title: "https://example.invalid/title.pdf",
+    certificate: "https://example.invalid/certificate.pdf",
+    mentalHealthCertificate: "https://example.invalid/mental.pdf",
+  }).success, true);
   assert.equal(edit.safeParse({ ...base(), workSchedule: [{ ...base().workSchedule[0], officeId: "" }] }).success, false);
 });
 
@@ -120,4 +129,48 @@ test("user page wires edit policy, nested office fallback and preserves stored m
   assert.match(page, /startDate\.getUTCMinutes\(\)/);
   assert.match(page, /endDate\.getUTCMinutes\(\)/);
   assert.match(page, /processedDocuments\.length > 0 \? processedDocuments : undefined/);
+});
+
+const checkboxUi = await load(null, `
+  import React from "react";
+  import { renderToString } from "react-dom/server";
+  import { CheckboxGroupWithHelper } from "@/features/systemUsers/components/CheckBoxGroupWithHelper";
+  export const renderRoles = (disabled) => renderToString(
+    <CheckboxGroupWithHelper
+      id="roles"
+      label="Roles"
+      options={[{ id: "HR", label: "Recursos Humanos" }, { id: "ADMIN", label: "Gerente" }]}
+      selectedValues={["HR"]}
+      disabled={disabled}
+      onSelectionChange={() => {}}
+    />
+  );
+`);
+
+test("role checkboxes render disabled when user cannot edit roles", () => {
+  const disabledHtml = checkboxUi.renderRoles(true);
+  assert.match(disabledHtml, /disabled=""/);
+  assert.match(disabledHtml, /text-sm font-normal cursor-not-allowed text-muted-foreground/);
+  assert.doesNotMatch(disabledHtml, /cursor-pointer/);
+  const enabledHtml = checkboxUi.renderRoles(false);
+  assert.doesNotMatch(enabledHtml, /disabled=""/);
+  assert.match(enabledHtml, /text-sm font-normal cursor-pointer/);
+});
+
+test("HR cannot create users and only ADMIN can edit roles", async () => {
+  const [listPage, userPage, router] = await Promise.all([
+    readFile(new URL("../src/features/systemUsers/pages/SystemUsersList.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/features/systemUsers/pages/SystemUserInformation.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/routes/AppRouter.tsx", import.meta.url), "utf8"),
+  ]);
+  assert.match(listPage, /const canCreateUser = useAuth\(\(state\) => state\.roleSelected\) === "ADMIN"/);
+  assert.match(listPage, /addItem=\{\s*canCreateUser\s*\?/);
+  assert.match(userPage, /const canEditRoles = roleSelected === "ADMIN"/);
+  assert.match(userPage, /disabled=\{!canEditRoles\}/);
+  const adminBlockMatch = router.match(/<Route element=\{<ProtectedRoute allowedRoles=\{\["ADMIN"\]\} \/>\}>([\s\S]*?)<\/Route>/);
+  assert.ok(adminBlockMatch, "ADMIN route block should exist");
+  assert.match(adminBlockMatch[1], /path="create-user"/);
+  const sharedBlockMatch = router.match(/<Route element=\{<ProtectedRoute allowedRoles=\{\["ADMIN", "HR"\]\} \/>\}>([\s\S]*?)<\/Route>/);
+  assert.ok(sharedBlockMatch, "ADMIN+HR route block should exist");
+  assert.doesNotMatch(sharedBlockMatch[1], /path="create-user"/);
 });
