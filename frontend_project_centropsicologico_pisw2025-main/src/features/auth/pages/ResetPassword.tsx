@@ -49,7 +49,7 @@ export const ResetPassword = () => {
             data.message || "Contraseña actualizada exitosamente",
             "success"
           );
-          setTimeout(() => navigate("/auth/login"), 1500);
+          setTimeout(() => navigate("/auth"), 1500);
         },
       }
     );
@@ -85,7 +85,7 @@ export const ResetPassword = () => {
           {validationData.data.error || "El token es inválido o ha expirado."}
         </p>
         <Button
-          onClick={() => navigate("/auth/login")}
+          onClick={() => navigate("/auth")}
           className="mt-4 bg-senses-primary"
         >
           Ir al inicio de sesión
@@ -101,7 +101,7 @@ export const ResetPassword = () => {
           Hubo un problema validando el token
         </p>
         <Button
-          onClick={() => navigate("/auth/login")}
+          onClick={() => navigate("/auth")}
           className="mt-4 bg-senses-primary"
         >
           Ir al inicio de sesión

@@ -27,7 +27,7 @@ export const RequestPasswordReset = () => {
             "Si el correo existe, recibirás un enlace de recuperación",
           "success"
         );
-        setTimeout(() => navigate("/auth/login"), 2000);
+        setTimeout(() => navigate("/auth"), 2000);
       },
     });
   });
@@ -78,7 +78,7 @@ export const RequestPasswordReset = () => {
           <button
             type="button"
             className="underline cursor-pointer"
-            onClick={() => navigate("/auth/login")}
+            onClick={() => navigate("/auth")}
           >
             Iniciar sesión
           </button>

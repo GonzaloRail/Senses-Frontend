@@ -51,7 +51,7 @@ export const ActivateAccount = () => {
       {
         onSuccess: () => {
           showAlert("Cuenta activada exitosamente. Inicie sesión", "success");
-          setTimeout(() => navigate("/auth/login"), 1500);
+          setTimeout(() => navigate("/auth"), 1500);
         },
       }
     );
@@ -62,7 +62,7 @@ export const ActivateAccount = () => {
       <div className="flex flex-col items-center justify-center min-h-[400px]">
         <p className="text-red-600 text-lg">Token no proporcionado</p>
         <Button
-          onClick={() => navigate("/auth/login")}
+          onClick={() => navigate("/auth")}
           className="mt-4 bg-senses-primary"
         >
           Ir al inicio de sesión
@@ -87,7 +87,7 @@ export const ActivateAccount = () => {
           {validationData.data.error || "El token es inválido o ha expirado."}
         </p>
         <Button
-          onClick={() => navigate("/auth/login")}
+          onClick={() => navigate("/auth")}
           className="mt-4 bg-senses-primary"
         >
           Ir al inicio de sesión
@@ -103,7 +103,7 @@ export const ActivateAccount = () => {
           Hubo un problema validando el token
         </p>
         <Button
-          onClick={() => navigate("/auth/login")}
+          onClick={() => navigate("/auth")}
           className="mt-4 bg-senses-primary"
         >
           Ir al inicio de sesión
